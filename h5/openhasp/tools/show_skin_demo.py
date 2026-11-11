@@ -35,13 +35,13 @@ def main():
         values.update(bStatus="SYN", bMode="THREAD", tPitch="1.25", bMeasure="mm",
                       tStepVal="   0.010", tStepUnit="mm", tX="  23.850", tZ="-194.160",
                       tXUp="  25.000", tXDown="  10.000", tZLeft="-195.000", tZRight="  15.000",
-                      tSurfaceSpeed="134",
+                      tRPMVal="30.0CM",
                       t3="Pass 3/8\nMulti-start thread 1/3\nWaiting for Start")
     elif args.skin == "classic-large-readout":
         # Match NanoELS's padded, three-decimal position fields. Button
         # captions and arrow graphics belong to the skin.
         values.update(bStatus="OFF", bMode="THREAD", tPitch="1.25", bMeasure="mm",
-                      tStepVal="0.01", tRPMVal="2500", tX="  37.850", tZ="-246.500",
+                      tStepVal="0.01", tRPMVal=">30.0CM", tX="  37.850", tZ="-246.500",
                       tXUp="000.00", tXDown="000.00", tZLeft="000.00", tZRight="000.00",
                       t3="no SSID available")
 

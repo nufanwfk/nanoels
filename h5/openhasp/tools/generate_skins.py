@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE_PAGES = ROOT / "panel-files" / "pages.jsonl"
-ASSETS = ("icons.png", "mono.ttf", "mono16.bin", "mono32.bin", "mono40.bin", "mono48.bin", "mono56.bin")
+ASSETS = ("icons.png", "mono.ttf", "mono16.bin", "mono24.bin", "mono32.bin", "mono40.bin", "mono48.bin", "mono56.bin")
 SKINS = ROOT / "skins"
 
 Y_AXIS_IDS = {15, 16, 17, 18, 38, 39, 120, 121}
@@ -253,12 +253,12 @@ def write_skin(name, title, source, transform, omits_y_axis=True):
     if name == "classic-large-readout":
         with (directory / "README.md").open("a") as description:
             description.write(
-                "\nDSEG7 Classic Bold is used at 72 px for X/Z, 60 px for RPM, and 16 px for limits. "
+                "\nDSEG7 Classic Bold is used at 72 px for X/Z, 28 px for speed (including mode suffixes), and 16 px for limits. "
                 "Lexend Regular uses separate sizes for labels, status, units, run/stop and the 70 px number keys. "
                 "The bitmap fonts have 8-bit antialiased coverage.\n\n"
                 "The bottom number row, four-way X/Z jog cluster, amber pitch controls and vertical stop/run "
-                "buttons follow collection #1. The gray X-axis button replaces the original custom dia/rad toggle "
-                "with the supported axis-enable action. Y, spindle turns/angle and the original firmware-only "
+                "buttons follow collection #1. The gray X / dia button applies a pending keypad diameter "
+                "or enables/disables X when no number is entered. Y, spindle turns/angle and the original firmware-only "
                 "long-press functions are omitted. The existing mode page remains available.\n\n"
                 "The preview.png is a capture from the panel and is preserved during regeneration.\n"
             )
@@ -275,18 +275,16 @@ def write_skin(name, title, source, transform, omits_y_axis=True):
                 "They do not perform local machining logic or change controller state.\n\n"
                 "| Name | Nextion component ID | Intended future action |\n"
                 "| --- | --- | --- |\n"
-                "| `bDiameter` | 200 | Request diameter X readout |\n"
                 "| `bRadius` | 201 | Request radius X readout |\n"
                 "| `bAbsolute` | 202 | Request absolute coordinates |\n"
                 "| `bIncremental` | 203 | Request incremental coordinates |\n"
                 "| `bMisc` | 204 | Request the future miscellaneous workflow |\n"
                 "| `bReset` | 205 | Request the future reset workflow; semantics remain to be defined |\n\n"
-                "`tSurfaceSpeed` is a text-only surface-speed field; its physical units and calculation "
-                "belong to future controller support. `tStepUnit` is the increment-unit label. "
-                "Both accept the existing `name.txt=\"text\"` UART instruction without emulator changes. "
-                "The demo supplies `134` and `mm` respectively.\n\n"
-                "The dia/abs highlights reproduce the reference's default appearance. They are not "
-                "acknowledgements of a live controller mode, and remain unchanged on a press until future state handling is implemented. "
+                "`bDiameter` sends Nextion page 0 / component 11. Type the known diameter first, "
+                "then tap dia to apply it. With no number it enables/disables X. "
+                "The speed field uses live `tRPMVal` updates and page 0 / component 8 to cycle modes "
+                "or apply keypad speed entry. `tStepUnit` remains reserved for future controller updates.\n\n"
+                "The abs highlight reproduces the reference's default appearance and awaits controller state handling. "
                 "Existing axis, limit, jog, pitch, keypad and start/stop touch identities remain intact.\n\n"
                 "The preview.png is a capture from the panel and is preserved during regeneration.\n"
             )

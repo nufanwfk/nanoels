@@ -44,16 +44,16 @@ def build_classic(source):
     control("tZ", (8, 126, 416, 110), "dseg72", align="right")
     control("bX", (10, 10, 24, 28), "lexend18", text="X")
     control("bZ", (10, 132, 24, 28), "lexend18", text="Z")
-    decoration((10, 258, 48, 24), "RPM", "lexend16", align="left")
-    control("tRPMVal", (45, 285, 208, 70), "dseg60", align="left")
+    decoration((10, 258, 48, 24), "Speed", "lexend16", align="left")
+    control("tRPMVal", (45, 285, 208, 70), "dseg28", align="left")
     decoration((144, 369, 111, 18), "NanoELS H5", "lexend14")
 
     decoration((441, 11, 349, 91), background="#303030", radius=3)
     control("bStatus", (447, 17, 76, 40), "lexend31", "#303030")
     control("bMode", (524, 17, 156, 40), "lexend31", "#303030")
-    control("tPitch", (686, 17, 96, 40), "lexend31", "#303030", align="right")
+    control("tPitch", (686, 17, 96, 40), "lexend12", "#303030", align="right")
     decoration((455, 61, 322, 1), background="#B0B0B0")
-    control("t3", (447, 68, 336, 27), "lexend21", "#303030", text="Waiting for NanoELS")
+    control("t3", (447, 68, 336, 27), "lexend14", "#303030", text="Waiting for NanoELS")
 
     control("mPlus", (441, 113, 80, 60), "lexend44", "#E99A00", text="+", radius=3)
     control("mMinus", (441, 183, 80, 60), "lexend44", "#E99A00", text="-", radius=3)
@@ -72,14 +72,14 @@ def build_classic(source):
     control("mStop", (711, 113, 80, 130), "lexend23", "#FF0000", text="stop", radius=3)
     control("mPlay", (711, 255, 80, 130), "lexend23", "#55CC00", text="run", radius=3)
 
-    # The reference's custom dia/rad toggle needs GeckoSub firmware. Use the
-    # existing X enable action here, clearly labelled for its actual behavior.
-    axis = decoration((261, 255, 80, 60), "X\naxis", "lexend21", "#969696", radius=3)
+    # local/ui uses X enable to apply a pending keypad diameter. With no
+    # number entered, the button retains its axis-enable action.
+    axis = decoration((261, 255, 80, 60), "X /\ndia", "lexend21", "#969696", radius=3)
     axis.update(obj="btn", click=True, toggle=False, bg_grad_dir=0, bg_grad_dir02=0,
                 bg_color02="#505050",
                 tag={"nextion_page": 0, "nextion_id": 11})
-    control("bMeasure", (261, 325, 80, 60), "lexend32", "#969696", radius=3)
-    step = control("tStepVal", (351, 255, 80, 130), "lexend21", "#00AAA9", radius=3)
+    control("bMeasure", (261, 325, 80, 60), "lexend16", "#969696", radius=3)
+    step = control("tStepVal", (351, 255, 80, 130), "lexend16", "#00AAA9", radius=3)
     step["pad_top"] = 42
     decoration((355, 271, 72, 28), "incr", "lexend22", "#00AAA9")
 
@@ -144,7 +144,13 @@ def prepare_fonts(root, directory):
     text_range = ",".join(hex(ord(char)) for char in sorted(characters))
     for reference, source, size, binary in fonts:
         # The converter rejects unsupported ranges instead of skipping them.
-        # DSEG fields receive numeric NanoELS positions/limits/RPM only.
         ranges = "0x20,0x2d-0x2e,0x30-0x39" if reference.startswith("dseg") else text_range
+        font_converter = converter
+        if reference == "dseg28":
+            # Keep the speed readout in DSEG, adding its C/F/M glyphs. DSEG
+            # lacks the requested-value marker and PWM percent symbol.
+            ranges += ",0x43,0x46,0x4d"
+            font_converter = converter + ["--font", str(directory / "lexend.ttf"),
+                                          "--range", "0x25,0x3e", "--autohint-off"]
         print(f"Generating {reference}.bin", flush=True)
-        tool.convert_font(converter, source, size, binary, ranges)
+        tool.convert_font(font_converter, source, size, binary, ranges)

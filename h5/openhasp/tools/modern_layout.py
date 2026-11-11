@@ -50,11 +50,11 @@ def build_modern(source):
                           w=box[2], h=box[3], src=f"L:/{filename}", auto_size=0, click=False))
         next_id += 1
 
-    # New controls retain the reference's captions. IDs 200--205 are reserved
-    # for future NanoELS support; there is no local machining/state logic.
+    # Diameter entry uses the X enable/diameter action. IDs 201--205 remain
+    # reserved for future firmware support.
     control("bMode", (5, 5, 144, 59), "rajdhani32", TEAL)
     element((155, 5, 113, 59), background=HEADER)
-    diameter = alias((156, 6, 55, 57), 200, "dia", "rajdhani28", border_width=0, text_color="#10AD39")
+    diameter = alias((156, 6, 55, 57), 11, "dia", "rajdhani28", border_width=0)
     diameter["comment"] = "bDiameter"
     radius = alias((212, 6, 55, 57), 201, "rad", "rajtext24", border_width=0, text_color="#9A9E9F")
     radius["comment"] = "bRadius"
@@ -65,14 +65,14 @@ def build_modern(source):
     incremental = alias((332, 6, 55, 57), 203, "inc", "rajtext24", border_width=0, text_color="#9A9E9F")
     incremental["comment"] = "bIncremental"
     element((331, 20, 1, 29), background=BORDER, border_width=0)
-    control("bMeasure", (395, 5, 52, 59), "rajdhani22", HEADER)
+    control("bMeasure", (395, 5, 52, 59), "rajdhani14", HEADER)
     alias((452, 5, 52, 59), 5)
     image((462, 18, 32, 32), "modern-reverse.png")
     misc = alias((510, 5, 52, 59), 204, "misc", "rajtext22")
     misc["comment"] = "bMisc"
     element((569, 5, 226, 59), background=HEADER)
     element((580, 19, 65, 28), "pitch", "rajtext24", HEADER, border_width=0, align="left")
-    control("tPitch", (695, 14, 92, 41), "rajdhani38", "#ECEEEE", text_color="#091410", border_width=0)
+    control("tPitch", (695, 14, 94, 41), "rajdhani14", "#ECEEEE", text_color="#091410", border_width=0)
 
     # Large X/Z coordinates and separate limit fields/icons. Font size 80
     # fits NanoELS's padded three-decimal values inside this reference layout.
@@ -100,13 +100,12 @@ def build_modern(source):
         image((x + 99, y + 5, 16, 16), f"modern-limit-{direction}.png")
     element((17, 195, 357, 1), background=BORDER, border_width=0)
     element((17, 317, 357, 1), background=BORDER, border_width=0)
-    # This named field accepts future controller updates; the demo supplies
-    # a representative value, rather than mislabelling RPM as surface speed.
+    # Use the controller's live speed field and its mode-cycle touch identity.
     element((17, 329, 243, 46))
-    element((24, 335, 145, 30), "Surface Speed", "rajtext22", border_width=0, align="left")
-    speed = element((174, 324, 78, 46), "--", "rajdhani48", border_width=0,
-                    align="right", bg_opa=0)
-    speed["comment"] = "tSurfaceSpeed"
+    element((24, 335, 60, 30), "Speed", "rajtext22", border_width=0, align="left")
+    speed = element((88, 324, 164, 46), "--", "rajdhani32", obj="btn", border_width=0,
+                    align="right", bg_opa=0, tag={"nextion_page": 0, "nextion_id": 8})
+    speed["comment"] = "tRPMVal"
     reset = alias((267, 329, 108, 46), 205, "reset", "rajtext30", KEY)
     reset["comment"] = "bReset"
 
@@ -115,7 +114,7 @@ def build_modern(source):
     alias((402, 77, 152, 69), 7, background=KEY)
     element((445, 80, 66, 18), "incr", "rajtext16", KEY, border_width=0)
     image((405, 103, 22, 22), "modern-step.png")
-    control("tStepVal", (428, 96, 100, 43), "rajdhani36", KEY, border_width=0)
+    control("tStepVal", (428, 96, 100, 43), "rajdhani32", KEY, border_width=0)
     unit = element((530, 111, 22, 19), "--", "rajtext14", KEY, border_width=0)
     unit["comment"] = "tStepUnit"
     for name, x, y, direction, color in (
@@ -139,8 +138,8 @@ def build_modern(source):
     element((5, 388, 790, 86))
     control("bStatus", (17, 401, 89, 61), "rajdhani48")
     element((118, 401, 1, 61), background=BORDER, border_width=0)
-    control("t3", (138, 398, 262, 70), "rajtext22", text="Waiting for NanoELS",
-            align="left", border_width=0, text_line_space=-7)
+    control("t3", (138, 398, 262, 70), "rajtext16", text="Waiting for NanoELS",
+            align="left", border_width=0, mode="break")
     element((417, 409, 133, 48), "NanoELS H5\nopenHASP\nNextion UART", "lexend10",
             text_color="#A0A4A5", align="left", border_width=0)
     control("mPlay", (575, 395, 102, 72), "rajtext22", "#10B631", text="", border_width=0)
