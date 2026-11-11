@@ -50,13 +50,13 @@ def build_modern(source):
                           w=box[2], h=box[3], src=f"L:/{filename}", auto_size=0, click=False))
         next_id += 1
 
-    # Diameter entry uses the X enable/diameter action. IDs 201--205 remain
-    # reserved for future firmware support.
+    # Diameter/radius views use the retained diameter reference. IDs 202--205
+    # remain reserved for future firmware support.
     control("bMode", (5, 5, 144, 59), "rajdhani32", TEAL)
     element((155, 5, 113, 59), background=HEADER)
-    diameter = alias((156, 6, 55, 57), 11, "dia", "rajdhani28", border_width=0)
+    diameter = alias((156, 6, 55, 57), 200, "dia", "rajdhani28", border_width=0)
     diameter["comment"] = "bDiameter"
-    radius = alias((212, 6, 55, 57), 201, "rad", "rajtext24", border_width=0, text_color="#9A9E9F")
+    radius = alias((212, 6, 55, 57), 201, "rad", "rajtext24", border_width=0)
     radius["comment"] = "bRadius"
     element((211, 20, 1, 29), background=BORDER, border_width=0)
     element((275, 5, 113, 59), background=HEADER)
@@ -65,14 +65,14 @@ def build_modern(source):
     incremental = alias((332, 6, 55, 57), 203, "inc", "rajtext24", border_width=0, text_color="#9A9E9F")
     incremental["comment"] = "bIncremental"
     element((331, 20, 1, 29), background=BORDER, border_width=0)
-    control("bMeasure", (395, 5, 52, 59), "rajdhani14", HEADER)
+    control("bMeasure", (395, 5, 52, 59), "rajdhani22", HEADER)
     alias((452, 5, 52, 59), 5)
     image((462, 18, 32, 32), "modern-reverse.png")
     misc = alias((510, 5, 52, 59), 204, "misc", "rajtext22")
     misc["comment"] = "bMisc"
     element((569, 5, 226, 59), background=HEADER)
     element((580, 19, 65, 28), "pitch", "rajtext24", HEADER, border_width=0, align="left")
-    control("tPitch", (695, 14, 94, 41), "rajdhani14", "#ECEEEE", text_color="#091410", border_width=0)
+    control("tPitch", (655, 14, 134, 41), "mono16", "#ECEEEE", text_color="#091410", border_width=0)
 
     # Large X/Z coordinates and separate limit fields/icons. Font size 80
     # fits NanoELS's padded three-decimal values inside this reference layout.

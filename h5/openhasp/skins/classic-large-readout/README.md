@@ -4,7 +4,9 @@
 
 Upload every file in this directory to the panel filesystem root, select `/pages.jsonl` as the startup layout, and restart the panel.
 
-DSEG7 Classic Bold is used at 72 px for X/Z, 28 px for speed (including mode suffixes), and 16 px for limits. Lexend Regular uses separate sizes for labels, status, units, run/stop and the 70 px number keys. The bitmap fonts have 8-bit antialiased coverage.
+Requested speeds use light purple for 1.5 seconds. The hidden `tSpeedPreview` and `tSpeedNormal` labels define this skin's preview and normal speed colours through standard Nextion `.pco` references.
+
+DSEG7 Classic Bold is used at 72 px for X/Z, 28 px for speed (including mode suffixes), and 16 px for limits. Lexend Regular uses separate sizes for labels, status, units, run/stop and the 70 px number keys. The pitch uses 16 px monospace text in a widened field for aligned thread names and one-digit starts. The bitmap fonts have 8-bit antialiased coverage.
 
 The bottom number row, four-way X/Z jog cluster, amber pitch controls and vertical stop/run buttons follow collection #1. The gray X / dia button applies a pending keypad diameter or enables/disables X when no number is entered. Y, spindle turns/angle and the original firmware-only long-press functions are omitted. The existing mode page remains available.
 

@@ -7,6 +7,7 @@ openHASP widget IDs, visual properties and geometry may vary per skin.
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
 import json
 import shutil
 import subprocess
@@ -222,11 +223,32 @@ def modern_teal(items):
     return build_modern(items)
 
 
+def skin_records(transform):
+    source = records()
+    items = transform(source)
+    if transform is default:
+        return items
+    speed = next(item for item in items if item.get("comment") == "tRPMVal")
+    speed.pop("text_color02", None)
+    next_id = max(item["id"] for item in items if item.get("page") == 1) + 1
+    for name in ("tSpeedNormal", "tSpeedPreview"):
+        palette = deepcopy(next(item for item in source if item.get("comment") == name))
+        palette["id"] = next_id
+        if name == "tSpeedNormal":
+            palette["text_color"] = speed["text_color"]
+        items.append(palette)
+        next_id += 1
+    return items
+
+
 def write_skin(name, title, source, transform, omits_y_axis=True):
     directory = SKINS / name
     directory.mkdir(parents=True, exist_ok=True)
-    items = transform(records())
-    (directory / "pages.jsonl").write_text("\n".join(json.dumps(item, separators=(",", ":")) for item in items) + "\n")
+    items = skin_records(transform)
+    if transform is default:
+        shutil.copy2(BASE_PAGES, directory / "pages.jsonl")
+    else:
+        (directory / "pages.jsonl").write_text("\n".join(json.dumps(item, separators=(",", ":")) for item in items) + "\n")
     # Preserve approved panel captures, including the default skin.
     if name == "nanoels-h5-default" and not (directory / "preview.png").exists():
         write_preview(directory, items)
@@ -249,12 +271,14 @@ def write_skin(name, title, source, transform, omits_y_axis=True):
         + (" It omits optional Y-axis controls." if omits_y_axis else "")
         + "\n\n"
         "Upload every file in this directory to the panel filesystem root, select `/pages.jsonl` as the startup layout, and restart the panel.\n"
+        "\nRequested speeds use light purple for 1.5 seconds. The hidden `tSpeedPreview` and `tSpeedNormal` labels define this skin's preview and normal speed colours through standard Nextion `.pco` references.\n"
     )
     if name == "classic-large-readout":
         with (directory / "README.md").open("a") as description:
             description.write(
                 "\nDSEG7 Classic Bold is used at 72 px for X/Z, 28 px for speed (including mode suffixes), and 16 px for limits. "
                 "Lexend Regular uses separate sizes for labels, status, units, run/stop and the 70 px number keys. "
+                "The pitch uses 16 px monospace text in a widened field for aligned thread names and one-digit starts. "
                 "The bitmap fonts have 8-bit antialiased coverage.\n\n"
                 "The bottom number row, four-way X/Z jog cluster, amber pitch controls and vertical stop/run "
                 "buttons follow collection #1. The gray X / dia button applies a pending keypad diameter "
@@ -269,24 +293,33 @@ def write_skin(name, title, source, transform, omits_y_axis=True):
                 "right-hand keypad and bottom start/stop strip. Rajdhani Bold/Medium provide separate sizes "
                 "for coordinates, keycaps, limits and labels, with Lexend for the small footer. "
                 "Font identification is a visual match to the preview; all generated fonts use 8-bit antialiased coverage.\n\n"
+                "The widened pitch readout uses 16 px monospace text for aligned thread names and one-digit starts.\n\n"
                 "### Future NanoELS controls\n\n"
                 "The following momentary controls transmit Nextion page 0 press/release events. "
                 "Their IDs are reserved by this skin and unused in the current H5 key table. "
                 "They do not perform local machining logic or change controller state.\n\n"
                 "| Name | Nextion component ID | Intended future action |\n"
                 "| --- | --- | --- |\n"
-                "| `bRadius` | 201 | Request radius X readout |\n"
                 "| `bAbsolute` | 202 | Request absolute coordinates |\n"
                 "| `bIncremental` | 203 | Request incremental coordinates |\n"
                 "| `bMisc` | 204 | Request the future miscellaneous workflow |\n"
                 "| `bReset` | 205 | Request the future reset workflow; semantics remain to be defined |\n\n"
-                "`bDiameter` sends Nextion page 0 / component 11. Type the known diameter first, "
-                "then tap dia to apply it. With no number it enables/disables X. "
+                "`bDiameter` sends Nextion page 0 / component 200 to select the retained-diameter X readout. "
+                "Type the known diameter first, then tap dia to apply it and select that view. "
+                "`bRadius` sends component 201 and shows half the retained diameter on X. "
                 "The speed field uses live `tRPMVal` updates and page 0 / component 8 to cycle modes "
-                "or apply keypad speed entry. `tStepUnit` remains reserved for future controller updates.\n\n"
+                "or apply keypad speed entry. `tStepUnit` receives the current increment units from NanoELS. "
+                "These fields require the matching `local/ui` firmware update. X zeroing or coordinate entry "
+                "returns to the coordinate view, which is also the controller's startup view.\n\n"
                 "The abs highlight reproduces the reference's default appearance and awaits controller state handling. "
                 "Existing axis, limit, jog, pitch, keypad and start/stop touch identities remain intact.\n\n"
                 "The preview.png is a capture from the panel and is preserved during regeneration.\n"
+            )
+    else:
+        with (directory / "README.md").open("a") as description:
+            description.write(
+                "\nThe pages.jsonl is an exact copy of the current panel-files/pages.jsonl reference layout. "
+                "Pitch, speed and status use 32 px text, and units use 40 px text.\n"
             )
 
 

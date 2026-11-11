@@ -49,9 +49,9 @@ def build_classic(source):
     decoration((144, 369, 111, 18), "NanoELS H5", "lexend14")
 
     decoration((441, 11, 349, 91), background="#303030", radius=3)
-    control("bStatus", (447, 17, 76, 40), "lexend31", "#303030")
-    control("bMode", (524, 17, 156, 40), "lexend31", "#303030")
-    control("tPitch", (686, 17, 96, 40), "lexend12", "#303030", align="right")
+    control("bStatus", (447, 17, 68, 40), "lexend31", "#303030")
+    control("bMode", (517, 17, 130, 40), "lexend31", "#303030")
+    control("tPitch", (651, 17, 134, 40), "mono16", "#303030", align="right")
     decoration((455, 61, 322, 1), background="#B0B0B0")
     control("t3", (447, 68, 336, 27), "lexend14", "#303030", text="Waiting for NanoELS")
 
@@ -78,8 +78,8 @@ def build_classic(source):
     axis.update(obj="btn", click=True, toggle=False, bg_grad_dir=0, bg_grad_dir02=0,
                 bg_color02="#505050",
                 tag={"nextion_page": 0, "nextion_id": 11})
-    control("bMeasure", (261, 325, 80, 60), "lexend16", "#969696", radius=3)
-    step = control("tStepVal", (351, 255, 80, 130), "lexend16", "#00AAA9", radius=3)
+    control("bMeasure", (261, 325, 80, 60), "lexend32", "#969696", radius=3)
+    step = control("tStepVal", (351, 255, 80, 130), "lexend21", "#00AAA9", radius=3)
     step["pad_top"] = 42
     decoration((355, 271, 72, 28), "incr", "lexend22", "#00AAA9")
 
