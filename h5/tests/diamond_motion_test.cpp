@@ -131,6 +131,27 @@ int main() {
   assert(expected==100); // 150 - .1/2 * 1000
   takeUpThreadBacklash(&z,-1);
   feedThreadPass(&z,&x,1000,150,0);assert(x.pendingPos==expected);
+  // A tapered pass uses normal threading's X-limit completion. Its changing
+  // length must not change the reverse hand's phase on the overlapping helix.
+  prepare(1,1,true);coneRatio=.1f;
+  std::vector<int> reverseHelixPhases;
+  int taperLegs=0;
+  for (int i=0;isOn && i<100000000;i++) {
+    int previous=diamondState;bool reverse=diamondReturning;
+    tick();
+    if (previous==4 && diamondState!=4) taperLegs++;
+    if (diamondState==4 && previous!=4 && diamondReturning) {
+      double lead=fabs(double(dupr))*starts*z.motorSteps/z.screwPitch;
+      double in=double(diamondLeadOutDu)*z.motorSteps/z.screwPitch;
+      long ticksAtReference=diamondLegTick+lround((diamondLegStart-1000+in)*ENCODER_STEPS_INT/lead);
+      reverseHelixPhases.push_back(spindleModulo(ticksAtReference));
+    }
+    if (previous==4 && !reverse && diamondReturning && opIndex==1)
+      assert(z.pos<z.leftStop); // First taper hits X before the Z stop.
+  }
+  assert(!isOn && taperLegs==4 && reverseHelixPhases.size()==2);
+  int phaseDifference=abs(reverseHelixPhases[0]-reverseHelixPhases[1]);
+  assert(phaseDifference<=1 || phaseDifference>=ENCODER_STEPS_INT-1);
   // Setup: stopped/running RPM, reject over maximum, reject too-small ends,
   // symmetric input, and TPI distances expressed in IN rather than reciprocal.
   prepare(3,1,true);int planned=rpm;rpm=0;

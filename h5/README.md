@@ -524,7 +524,10 @@ settings and qualify the feature with the tool clear before taking a shallow cut
 
 Each start is cut outbound and back at the same depth, without retracting X.
 All starts are completed in both hands before automatic depth advancement.
-Depth increments, taper and axis commands use the same backend as THREAD.
+Depth increments, taper, X-limit completion and axis commands use the same
+backend as THREAD. As in ordinary threading, the taper can reach an X limit
+before the nominal Z endpoint. Phase correction retains the reverse helix
+when taper cut lengths differ between depths.
 Pressing Start/Enter during a cut advances the depth target **immediately**,
 including during the return cut, just as in normal threading. This operator
 command overrides the normal all-starts-at-one-depth sequence.

@@ -6431,6 +6431,11 @@ long threadPassDepth(long start, long end, int operationStarts) {
   return end - (end-start)*fraction;
 }
 
+bool threadPassAtEnd(Axis* main, Axis* aux, long mainEnd, long auxStart, long auxEnd, int direction) {
+  return main->pos == mainEnd ||
+    (coneRatio != 0 && aux->pos == (direction > 0 ? auxStart : auxEnd));
+}
+
 void feedThreadPass(Axis* main, Axis* aux, long mainTargetPos, long depthPos, long taperOrigin) {
   long auxTargetPos = depthPos;
   if (isThreadingMode() && coneRatio != 0) {
@@ -6635,6 +6640,12 @@ void modeDiamond() {
       diamondRampIn = true;
       int start = (opIndex-1)%starts;
       double offset = diamondReturning ? diamondReversePhaseOffsetDegrees : 0;
+      // A taper can finish before the nominal Z stop. Correct the phase for
+      // that physical starting position so the reverse hand still retraces
+      // the SAME helix at subsequent depths, even if taper cut lengths differ.
+      long nominalStart = diamondReturning ? zEnd : zStart;
+      double lead = fabs(double(dupr))*starts*z.motorSteps/z.screwPitch;
+      offset += 360.0*direction*(double(diamondLegStart)-nominalStart)/lead;
       int target = (diamondPhaseZero+diamond::phase(start,starts,ENCODER_STEPS_INT,offset))%ENCODER_STEPS_INT;
       diamondLegTick = diamond::nextPhase(diamondTicks,spindleModulo(spindlePosGlobal),target,ENCODER_STEPS_INT);
       diamondState = 3;
@@ -6654,7 +6665,9 @@ void modeDiamond() {
       long target = diamondLegStart+direction*lround(diamond::position(u,span,in,out));
       target = max(z.rightStop,min(z.leftStop,target));
       feedThreadPass(&z,&x,target,depth,diamondTaperOrigin);
-      if (u < span+in+out || z.pos != end || z.pendingPos) return;
+      if (!threadPassAtEnd(&z,&x,end,xStart,xEnd,direction)) return;
+      if (z.pos == end && (u < span+in+out || z.pendingPos)) return;
+      if (z.pos != end) stepToFinal(&z,z.pos); // Existing taper-limit completion.
       diamondState = 2;
       if (!diamondReturning) diamondReturning = true;
       else {
@@ -9585,7 +9598,7 @@ void modeTurn(Axis* main, Axis* aux) {
       // In case we were pushed to the next opIndex before finishing the current one.
       long mainTargetPos = posFromSpindle(main, spindlePosAvg, true);
       feedThreadPass(main,aux,mainTargetPos,auxPos,0);
-      if (main->pos == mainEndStop || (coneRatio != 0 && aux->pos == (opDuprSign > 0 ? auxStartStop : auxEndStop))) {
+      if (threadPassAtEnd(main,aux,mainEndStop,auxStartStop,auxEndStop,opDuprSign)) {
         opSubIndex = 3;
       }
     }

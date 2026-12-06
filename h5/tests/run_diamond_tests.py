@@ -34,6 +34,7 @@ with tempfile.TemporaryDirectory(prefix='nanoels-diamond-tests-') as d:
         'void moveAxis(Axis* a)',
         'void advanceThreadPassIfRequested(int operationStarts)',
         'long threadPassDepth(long start, long end, int operationStarts)',
+        'bool threadPassAtEnd(Axis* main, Axis* aux, long mainEnd, long auxStart, long auxEnd, int direction)',
         'void feedThreadPass(Axis* main, Axis* aux, long mainTargetPos, long depthPos, long taperOrigin)',
         'int threadSpindleRpmCeiling()',
         'diamond::Limits diamondLimits()',
