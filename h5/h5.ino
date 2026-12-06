@@ -1,5 +1,7 @@
 // https://github.com/kachurovskiy/nanoels
 
+#include "diamond.h"
+
 /* Change values in this section to suit your hardware. */
 
 // Define your hardware parameters here. These are firmware defaults; the Web UI
@@ -285,6 +287,7 @@ bool SHOW_KEY_PRESSES = DEFAULT_SHOW_KEY_PRESSES;
 #define B_MODE_JOYSTICK 108 // F12 - sets the mode to joystick lathe
 #define B_MODE_XGEAR 109 // screen-only - sets the mode to X gearbox
 #define B_MODE_SLOT 110 // screen-only - sets the mode to slotting
+#define B_MODE_DIAMOND 114 // screen / configurable keyboard action
 #define B_X 88 // x - zeroes X axis
 #define B_Z 90 // z - zeroes Z axis
 #define B_Y 72 // h - zeroes Y axis
@@ -355,6 +358,7 @@ KeyboardBinding keyboardBindings[] = {
   KEY_BINDING("modeJoystick", "Mode joystick", B_MODE_JOYSTICK),
   KEY_BINDING("modeXGear", "Mode X gearbox", B_MODE_XGEAR),
   KEY_BINDING("modeSlot", "Mode slot", B_MODE_SLOT),
+  KEY_BINDING("modeDiamond", "Mode diamond", B_MODE_DIAMOND),
   KEY_BINDING("zeroX", "Zero X", B_X),
   KEY_BINDING("zeroZ", "Zero Z", B_Z),
   KEY_BINDING("zeroY", "Zero Y", B_Y),
@@ -399,6 +403,9 @@ const int KEYBOARD_BINDING_COUNT = sizeof(keyboardBindings) / sizeof(keyboardBin
 #define PREF_MEASURE "mea"
 #define PREF_CONE_RATIO "cr"
 #define PREF_TURN_PASSES "tp"
+#define PREF_DIAMOND_RPM "dmRpm"
+#define PREF_DIAMOND_IN "dmIn"
+#define PREF_DIAMOND_OUT "dmOut"
 #define PREF_MOVE_STEP "ms"
 #define PREF_AUX_FORWARD "af"
 
@@ -494,6 +501,7 @@ const int KEYBOARD_BINDING_COUNT = sizeof(keyboardBindings) / sizeof(keyboardBin
 #define MODE_Y 10
 #define MODE_JOYSTICK 11
 #define MODE_SLOT 12
+#define MODE_DIAMOND 13
 
 #define MEASURE_METRIC 0
 #define MEASURE_INCH 1
@@ -1486,6 +1494,7 @@ const char indexhtml[] PROGMEM = R"rawliteral(
                 <button type="button" class="control-button mode" data-control-action="101">Cut</button>
                 <button type="button" class="control-button mode" data-control-action="110">Slot</button>
                 <button type="button" class="control-button mode" data-control-action="102">Thread</button>
+                <button type="button" class="control-button mode" data-control-action="114">Diamond</button>
                 <button type="button" class="control-button mode" data-control-action="104">Ellip</button>
                 <button type="button" class="control-button mode" data-control-action="105">GCode</button>
                 <button type="button" class="control-button mode" data-control-action="103">Async</button>
@@ -1984,6 +1993,7 @@ const char indexhtml[] PROGMEM = R"rawliteral(
           { key: 'modeCut', label: 'Mode cut' },
           { key: 'modeSlot', label: 'Mode slot' },
           { key: 'modeThread', label: 'Mode thread' },
+          { key: 'modeDiamond', label: 'Mode diamond' },
           { key: 'modeEllipse', label: 'Mode ellipse' },
           { key: 'modeGcode', label: 'Mode GCode' },
           { key: 'modeAsync', label: 'Mode async' },
@@ -2246,6 +2256,7 @@ const char indexhtml[] PROGMEM = R"rawliteral(
         '100': 'Cone mode',
         '101': 'Cut mode',
         '102': 'Thread mode',
+        '114': 'Diamond mode',
         '103': 'Async mode',
         '104': 'Ellipse mode',
         '105': 'G code mode',
@@ -3997,6 +4008,29 @@ bool opIndexAdvanceFlag = false; // Whether user requested to move to the next p
 long opSubIndex = 0; // Sub-index of an automation operation
 int opDuprSign = 1; // 1 if dupr was positive when operation started, -1 if negative
 long opDupr = 0; // dupr that the multi-pass operation started with
+
+// One UI value sets both end distances. Separate storage supports a future UI.
+long diamondLeadInDu = 10000, diamondLeadOutDu = 10000;
+long savedDiamondLeadInDu = 0, savedDiamondLeadOutDu = 0;
+int diamondIntendedRpm = 0, savedDiamondIntendedRpm = 0;
+// Code-level relative phase adjustment for the reverse HAND, in degrees.
+const double diamondReversePhaseOffsetDegrees = 0.0;
+String diamondMessage = "";
+int diamondState = 0;
+bool diamondReturning = false;
+int64_t diamondTicks = 0, diamondLegTick = 0;
+long diamondLegStart = 0, diamondTaperOrigin = 0;
+bool diamondRampIn = true;
+int diamondPhaseZero = 0;
+
+bool diamondCanStart();
+bool isThreadingMode();
+void beep();
+bool confirmDiamondRpm(long value);
+bool confirmDiamondEnds(long value);
+void rebaseDiamondOrigin();
+bool stepToFinal(Axis* a, long newPos);
+bool stepToContinuous(Axis* a, long newPos);
 
 String gcodeCommand = "";
 long gcodeFeedDuPerSec = GCODE_FEED_DEFAULT_DU_SEC;
@@ -5974,6 +6008,7 @@ void zeroSpindlePos() {
 // result in stepper rushing across the lathe to the new position.
 // Must be called while holding motionMutex.
 void markOrigin() {
+  if (mode == MODE_DIAMOND && isOn) rebaseDiamondOrigin();
   markAxisOrigin(&z);
   markAxisOrigin(&x);
   markAxisOrigin(&y);
@@ -5990,6 +6025,11 @@ void setIsOnFromTask(bool on) {
 }
 
 void setIsOnFromLoop(bool on) {
+  if (on && mode == MODE_DIAMOND && !isOn && !diamondCanStart()) {
+    beepFlag = true;
+    lcdHashLine3 = LCD_HASH_INITIAL;
+    return;
+  }
   if (isOn && on) {
     return;
   }
@@ -6018,6 +6058,13 @@ void setIsOnFromLoop(bool on) {
     opIndexAdvanceFlag = false;
     opSubIndex = 0;
     setupIndex = 0;
+    if (mode == MODE_DIAMOND) {
+      diamondTicks = 0;
+      diamondState = 0;
+      diamondReturning = false;
+      diamondRampIn = true;
+      diamondMessage = "";
+    }
   }
 }
 
@@ -6188,12 +6235,14 @@ String joystickLatheDirectionText(int zDirection, int xDirection) {
   return result;
 }
 
+bool isThreadingMode() { return mode == MODE_THREAD || mode == MODE_DIAMOND; }
+
 bool needZStops() {
-  return mode == MODE_TURN || mode == MODE_FACE || mode == MODE_THREAD || mode == MODE_ELLIPSE || mode == MODE_SLOT;
+  return mode == MODE_TURN || mode == MODE_FACE || isThreadingMode() || mode == MODE_ELLIPSE || mode == MODE_SLOT;
 }
 
 bool isPassMode() {
-  return mode == MODE_TURN || mode == MODE_FACE || mode == MODE_CUT || mode == MODE_THREAD || mode == MODE_ELLIPSE || mode == MODE_SLOT;
+  return mode == MODE_TURN || mode == MODE_FACE || mode == MODE_CUT || isThreadingMode() || mode == MODE_ELLIPSE || mode == MODE_SLOT;
 }
 
 bool isGearboxMode() {
@@ -6211,7 +6260,7 @@ bool manualMovesIgnoredWhenOn() {
 bool joystickPitchAdjustmentAllowed() {
   if (mode == MODE_GCODE) return false;
   if (!isOn) return true;
-  return mode != MODE_THREAD && mode != MODE_ELLIPSE;
+  return !isThreadingMode() && mode != MODE_ELLIPSE;
 }
 
 int getJoystickPitchStatusDirection() {
@@ -6225,6 +6274,7 @@ int getJoystickPitchStatusDirection() {
 
 int getLastSetupIndex() {
   if (mode == MODE_CONE || mode == MODE_GCODE) return 2;
+  if (mode == MODE_DIAMOND) return 6;
   if (mode == MODE_THREAD) return 4;
   if (mode == MODE_TURN || mode == MODE_FACE || mode == MODE_CUT || mode == MODE_ELLIPSE || mode == MODE_SLOT) return 3;
   return 0;
@@ -6239,7 +6289,7 @@ bool isGearboxManualMove(Axis* a) {
 }
 
 long getPassModeZStart() {
-  if (mode == MODE_TURN || mode == MODE_THREAD) return dupr > 0 ? z.rightStop : z.leftStop;
+  if (mode == MODE_TURN || isThreadingMode()) return dupr > 0 ? z.rightStop : z.leftStop;
   if (mode == MODE_SLOT) return z.rightStop;
   if (mode == MODE_FACE) return auxForward ? z.rightStop : z.leftStop;
   if (mode == MODE_ELLIPSE) return dupr > 0 ? z.leftStop : z.rightStop;
@@ -6247,7 +6297,7 @@ long getPassModeZStart() {
 }
 
 long getPassModeXStart() {
-  if (mode == MODE_TURN || mode == MODE_THREAD) return auxForward ? x.rightStop : x.leftStop;
+  if (mode == MODE_TURN || isThreadingMode()) return auxForward ? x.rightStop : x.leftStop;
   if (mode == MODE_SLOT) return auxForward ? x.rightStop : x.leftStop;
   if (mode == MODE_FACE || mode == MODE_CUT) return dupr > 0 ? x.rightStop : x.leftStop;
   if (mode == MODE_ELLIPSE) return x.rightStop;
@@ -6346,6 +6396,7 @@ String printMode() {
   if (mode == MODE_CUT) return "CUT";
   if (mode == MODE_SLOT) return "SLOT";
   if (mode == MODE_THREAD) return "THREAD";
+  if (mode == MODE_DIAMOND) return "DIAMOND";
   if (mode == MODE_ELLIPSE) return "ELLIP";
   if (mode == MODE_GCODE) return "GCODE";
   if (mode == MODE_Y) return "Y";
@@ -6365,7 +6416,270 @@ unsigned long getDisplayUpdateIntervalMs() {
   return webUiIsConnected() ? NEXTION_WEB_UPDATE_INTERVAL_MS : NEXTION_UPDATE_INTERVAL_MS;
 }
 
+// These three operations are shared by ordinary threading and Diamond. Keep
+// depth/skip/taper semantics here rather than maintaining a second cut engine.
+void advanceThreadPassIfRequested(int operationStarts) {
+  if (opIndexAdvanceFlag && (opIndex + operationStarts) < turnPasses * operationStarts) {
+    opIndexAdvanceFlag = false;
+    opIndex += operationStarts;
+  }
+}
+
+long threadPassDepth(long start, long end, int operationStarts) {
+  float fraction = (turnPasses - ceil(opIndex / float(operationStarts))) / turnPasses;
+  if (isThreadingMode()) fraction *= fraction;
+  return end - (end-start)*fraction;
+}
+
+void feedThreadPass(Axis* main, Axis* aux, long mainTargetPos, long depthPos, long taperOrigin) {
+  long auxTargetPos = depthPos;
+  if (isThreadingMode() && coneRatio != 0) {
+    float ratio = -coneRatio / 2 / main->motorSteps * aux->motorSteps /
+      aux->screwPitch * main->screwPitch * (auxForward ? 1 : -1);
+    auxTargetPos += round((mainTargetPos-taperOrigin)*ratio);
+  }
+  if (auxTargetPos > aux->leftStop) auxTargetPos = aux->leftStop;
+  if (auxTargetPos < aux->rightStop) auxTargetPos = aux->rightStop;
+  stepToContinuous(main, mainTargetPos);
+  stepToContinuous(aux, auxTargetPos);
+}
+
+// Upstream H5 does not control spindle speed. local/ui supplies its existing
+// mechanical spindle ceiling here; this hook does not add in-cut enforcement.
+int threadSpindleRpmCeiling() { return 1000000; }
+
+diamond::Limits diamondLimits() {
+  diamond::Limits p;
+  if (z.leftStop == LONG_MAX || z.rightStop == LONG_MIN) return p;
+  p.span = double(z.leftStop)-z.rightStop;
+  p.lead = fabs(double(dupr))*starts*z.motorSteps/z.screwPitch;
+  p.acceleration = z.acceleration;
+  p.speed = z.speedManualMove;
+  p.encoderSteps = ENCODER_STEPS_INT;
+  double slope = fabs(double(coneRatio)/2/z.motorSteps*x.motorSteps/x.screwPitch*z.screwPitch);
+  if (slope > 0) {
+    p.acceleration = fmin(p.acceleration, x.acceleration/slope);
+    p.speed = fmin(p.speed, x.speedManualMove/slope);
+  }
+  return p;
+}
+
+long diamondDistanceQuantumDu() { return measure == MEASURE_METRIC ? 10 : 254; }
+String diamondDistanceUnit() { return measure == MEASURE_METRIC ? "mm" : "in"; }
+
+int diamondSetupMaxRpm() {
+  diamond::Limits p = diamondLimits();
+  // Leave a representable finished section after rounding both ends upwards.
+  double quantum = double(diamondDistanceQuantumDu())*z.motorSteps/z.screwPitch;
+  return min(threadSpindleRpmCeiling(), diamond::maximumRpm(p, (p.span-2*quantum)/2));
+}
+
+long diamondMinimumEndDu() {
+  double steps = diamond::minimumEnd(diamondLimits(), diamondIntendedRpm);
+  if (!isfinite(steps)) return LONG_MAX;
+  double du = ceil(steps*z.screwPitch/z.motorSteps/diamondDistanceQuantumDu())*diamondDistanceQuantumDu();
+  return du > 10000000 ? LONG_MAX : long(du);
+}
+
+int diamondEndMaxRpm() {
+  double margin = double(min(diamondLeadInDu,diamondLeadOutDu))*z.motorSteps/z.screwPitch;
+  return min(threadSpindleRpmCeiling(), diamond::maximumRpm(diamondLimits(), margin));
+}
+
+bool diamondSetupError(const String& text) {
+  diamondMessage = text;
+  lcdHashLine3 = LCD_HASH_INITIAL;
+  beepFlag = true;
+  return false;
+}
+
+bool confirmDiamondRpm(long value) {
+  int measured = getApproxRpm();
+  long selected = value >= 0 ? value : (measured > 0 ? measured : diamondIntendedRpm);
+  int maximum = diamondSetupMaxRpm();
+  if (selected <= 0 || selected > maximum)
+    return diamondSetupError("Enter RPM 1-" + String(maximum));
+  diamondIntendedRpm = selected;
+  diamondMessage = "";
+  return true;
+}
+
+bool confirmDiamondEnds(long value) {
+  long required = diamondMinimumEndDu();
+  long selected = value < 0 ? max(required, max(diamondLeadInDu,diamondLeadOutDu)) : value;
+  if (required == LONG_MAX || selected < required || selected > 10000000)
+    return diamondSetupError("Lead/out below minimum or out of range");
+  double in = double(selected)*z.motorSteps/z.screwPitch;
+  if (!diamond::usable(diamondLimits().span,in,in))
+    return diamondSetupError("Z span <= lead-in + lead-out");
+  diamondLeadInDu = diamondLeadOutDu = selected;
+  diamondMessage = "";
+  return true;
+}
+
+bool diamondCanStart() {
+  diamond::Limits p = diamondLimits();
+  double in = double(diamondLeadInDu)*z.motorSteps/z.screwPitch;
+  double out = double(diamondLeadOutDu)*z.motorSteps/z.screwPitch;
+  if (!p.valid() || !diamond::usable(p.span,in,out))
+    return diamondSetupError("Check pitch, stops and lead/out");
+  if (diamondIntendedRpm <= 0 || diamondIntendedRpm > diamondSetupMaxRpm() ||
+      diamondLeadInDu < diamondMinimumEndDu() || diamondLeadOutDu < diamondMinimumEndDu())
+    return diamondSetupError("Recheck RPM and minimum lead/out");
+  if (getApproxRpm() > diamondEndMaxRpm())
+    return diamondSetupError("Reduce RPM to " + String(diamondEndMaxRpm()));
+  return true;
+}
+
+String diamondDisplayMessage(long number) {
+  if (diamondMessage.length()) return diamondMessage;
+  if (z.leftStop == LONG_MAX || z.rightStop == LONG_MIN ||
+      x.leftStop == LONG_MAX || x.rightStop == LONG_MIN) return "Set all stops";
+  if (isOn) return String("Pass ") + opIndex + "/" + turnPasses*starts +
+    (diamondReturning ? " return" : " first");
+  if (setupIndex == 1) return String(number ? number : turnPasses) + " passes?";
+  if (setupIndex == 2) return String(auxForward ? "External" : "Internal") + "; " + starts + " starts?";
+  if (setupIndex == 3) return "Cone ratio " + String(numpadToConeRatio(),5) + "?";
+  if (setupIndex == 4) {
+    int current = getApproxRpm();
+    long selected = inNumpad ? number : (current > 0 ? current : diamondIntendedRpm);
+    return "RPM " + String(selected) + "; max " + diamondSetupMaxRpm() + "?";
+  }
+  if (setupIndex == 5) {
+    long required = diamondMinimumEndDu();
+    if (required == LONG_MAX) return "Recheck intended RPM";
+    long selected = inNumpad ? number*diamondDistanceQuantumDu() : max(required,max(diamondLeadInDu,diamondLeadOutDu));
+    return "End " + printDeciMicrons(selected,3) + "; min " +
+      printDeciMicrons(required,3) + diamondDistanceUnit() + "?";
+  }
+  if (setupIndex == 6) {
+    double spanDu = diamondLimits().span*z.screwPitch/z.motorSteps;
+    long usable = floor(spanDu-diamondLeadInDu-diamondLeadOutDu);
+    if (usable <= 0) return "Z span <= lead-in + lead-out";
+    return "Thread " + printDeciMicrons(usable,3) + diamondDistanceUnit() +
+      "; ends " + printDeciMicrons(diamondLeadInDu,3) + "; " +
+      diamondIntendedRpm + "/" + diamondEndMaxRpm() + "RPM?";
+  }
+  return "Set pitch, stops; Enter to set up";
+}
+
+void rebaseDiamondOrigin() {
+  // Preserve ordinary threading's live origin/pitch-change behavior. markOrigin
+  // will place the tool at local zero; restart its spindle-relative trajectory
+  // from that physical point, without a new retract or a diamond-only lock.
+  diamondLegStart = 0;
+  diamondTaperOrigin = 0;
+  diamondLegTick = diamondTicks;
+  if (diamondState == 4) diamondRampIn = false;
+}
+
+bool takeUpThreadBacklash(Axis* a, int direction) {
+  // Motor-only lost travel at a stationary endpoint; the carriage stays inside
+  // its existing stops. Both directions settle before the spindle phase wait.
+  if (xSemaphoreTake(a->mutex,1) != pdTRUE) return false;
+  a->continuous = false;
+  a->pendingPos = a->pos-(direction < 0 ? a->backlashSteps : 0)-a->motorPos;
+  bool ready = a->pendingPos == 0;
+  xSemaphoreGive(a->mutex);
+  return ready;
+}
+
+void modeDiamond() {
+  // Same run-time prerequisites and Stop path as the ordinary pass coordinator.
+  // In-cut RPM enforcement is deliberately deferred for ALL threading modes.
+  if (z.movingManually || x.movingManually || turnPasses <= 0 ||
+      z.leftStop == LONG_MAX || z.rightStop == LONG_MIN ||
+      x.leftStop == LONG_MAX || x.rightStop == LONG_MIN ||
+      dupr == 0 || dupr*opDuprSign < 0 || starts < 1) {
+    setIsOnFromLoop(false);
+    return;
+  }
+  long zStart = opDuprSign > 0 ? z.rightStop : z.leftStop;
+  long zEnd = opDuprSign > 0 ? z.leftStop : z.rightStop;
+  long xStart = auxForward ? x.rightStop : x.leftStop;
+  long xEnd = auxForward ? x.leftStop : x.rightStop;
+  x.speedMax = x.speedManualMove;
+  if (opIndex == 0) {
+    // Same initial X/Z positioning as normal threading, within the end region.
+    z.speedMax = z.speedManualMove;
+    stepToFinal(&z,zStart);
+    stepToFinal(&x,xStart);
+    if (z.pos != zStart || x.pos != xStart || z.pendingPos || x.pendingPos) return;
+    diamondTaperOrigin = zStart;
+    diamondPhaseZero = spindleModulo(spindlePosGlobal);
+    opIndex = 1;
+    diamondState = 1;
+  }
+  if (opIndex <= turnPasses*starts) {
+    // Enter changes X depth in this SAME iteration, even in the middle of a
+    // cutting leg, exactly as it does for ordinary threading.
+    advanceThreadPassIfRequested(starts);
+    long depth = threadPassDepth(xStart,xEnd,starts);
+    int direction = opDuprSign*(diamondReturning ? -1 : 1);
+    long end = diamondReturning ? zStart : zEnd;
+    if (diamondState == 1) {
+      long expectedX = depth;
+      if (coneRatio != 0) {
+        double slope = -double(coneRatio)/2/z.motorSteps*x.motorSteps/x.screwPitch*z.screwPitch*(auxForward ? 1 : -1);
+        expectedX += lround((z.pos-diamondTaperOrigin)*slope);
+      }
+      expectedX = max(x.rightStop,min(x.leftStop,expectedX));
+      stepToFinal(&x,expectedX);
+      if (x.pos != expectedX || x.pendingPos) return;
+      diamondState = 2;
+    }
+    if (diamondState == 2) {
+      z.speedMax = z.speedManualMove;
+      if (!takeUpThreadBacklash(&z,direction)) return;
+      diamondLegStart = z.pos;
+      diamondRampIn = true;
+      int start = (opIndex-1)%starts;
+      double offset = diamondReturning ? diamondReversePhaseOffsetDegrees : 0;
+      int target = (diamondPhaseZero+diamond::phase(start,starts,ENCODER_STEPS_INT,offset))%ENCODER_STEPS_INT;
+      diamondLegTick = diamond::nextPhase(diamondTicks,spindleModulo(spindlePosGlobal),target,ENCODER_STEPS_INT);
+      diamondState = 3;
+    }
+    if (diamondState == 3) {
+      if (diamondTicks < diamondLegTick) return;
+      z.speedMax = LONG_MAX; // Same cutting-speed policy as ordinary threading.
+      diamondState = 4;
+    }
+    if (diamondState == 4) {
+      double in = double(diamondReturning ? diamondLeadOutDu : diamondLeadInDu)*z.motorSteps/z.screwPitch;
+      double out = double(diamondReturning ? diamondLeadInDu : diamondLeadOutDu)*z.motorSteps/z.screwPitch;
+      if (!diamondRampIn) in = 0;
+      double span = fabs(double(end)-diamondLegStart);
+      double lead = fabs(double(dupr))*starts*z.motorSteps/z.screwPitch;
+      double u = double(diamondTicks-diamondLegTick)*lead/ENCODER_STEPS_INT;
+      long target = diamondLegStart+direction*lround(diamond::position(u,span,in,out));
+      target = max(z.rightStop,min(z.leftStop,target));
+      feedThreadPass(&z,&x,target,depth,diamondTaperOrigin);
+      if (u < span+in+out || z.pos != end || z.pendingPos) return;
+      diamondState = 2;
+      if (!diamondReturning) diamondReturning = true;
+      else {
+        diamondReturning = false;
+        opIndex++;
+        // The shared depth calculation stays constant across all starts at the
+        // same depth. Only the completion of the last pair advances X.
+        diamondState = 1;
+      }
+      return;
+    }
+  } else {
+    // Ordinary completion behavior: return to the X/Z starting limits and stop.
+    z.speedMax = z.speedManualMove;
+    stepToFinal(&z,zStart);
+    stepToFinal(&x,xStart);
+    if (z.pos == zStart && x.pos == xStart && !z.pendingPos && !x.pendingPos) {
+      setIsOnFromLoop(false);
+      beep();
+    }
+  }
+}
+
 String buildDisplayMessage(int rpm, long numpadResult, bool spindleStopped, int pitchStatusDirection) {
+  if (mode == MODE_DIAMOND) return diamondDisplayMessage(numpadResult);
   String result = "";
   if (mode != MODE_JOYSTICK && pitchStatusDirection > 0) {
     result = "Pitch +";
@@ -6619,7 +6933,7 @@ void updateDisplay() {
   }
   bool spindleStopped = micros() > spindleEncTime + 100000;
   int pitchStatusDirection = getJoystickPitchStatusDirection();
-  long newHashLine3 = z.pos + (showAngle ? spindlePos : -1) + (showTacho ? rpm : -2) + measure + (numpadResult > 0 ? numpadResult : -1) + mode * 5 + dupr +
+  long newHashLine3 = diamondIntendedRpm + diamondLeadInDu + diamondLeadOutDu + diamondState + z.pos + (showAngle ? spindlePos : -1) + (showTacho ? rpm : -2) + measure + (numpadResult > 0 ? numpadResult : -1) + mode * 5 + dupr +
       (mode == MODE_CONE ? round(coneRatio * 10000) : 0) + turnPasses + opIndex + setupIndex + gcodeProgramIndex + gcodeProgramCount + spindleStopped * 3 + (isOn ? 139 : -117) + (inNumpad ? 10 : 0) + (auxForward ? 17 : -31) +
       (z.leftStop == LONG_MAX ? 123 : z.leftStop) + (z.rightStop == LONG_MIN ? 1234 : z.rightStop) +
       (x.leftStop == LONG_MAX ? 1235 : x.leftStop) + (x.rightStop == LONG_MIN ? 123456 : x.rightStop) + gcodeCommandHash +
@@ -6644,7 +6958,7 @@ void updateDisplay() {
 
 bool saveIfChanged() {
   // Should avoid calling Preferences whenever possible to reduce memory wear and avoid ~20ms write delay that blocks interrupts.
-  if (dupr == savedDupr && starts == savedStarts && z.pos == z.savedPos && z.originPos == z.savedOriginPos && z.posGlobal == z.savedPosGlobal && z.motorPos == z.savedMotorPos && z.leftStop == z.savedLeftStop && z.rightStop == z.savedRightStop && z.disabled == z.savedDisabled &&
+  if (diamondLeadInDu == savedDiamondLeadInDu && diamondLeadOutDu == savedDiamondLeadOutDu && diamondIntendedRpm == savedDiamondIntendedRpm && dupr == savedDupr && starts == savedStarts && z.pos == z.savedPos && z.originPos == z.savedOriginPos && z.posGlobal == z.savedPosGlobal && z.motorPos == z.savedMotorPos && z.leftStop == z.savedLeftStop && z.rightStop == z.savedRightStop && z.disabled == z.savedDisabled &&
       spindlePos == savedSpindlePos && spindlePosAvg == savedSpindlePosAvg && spindlePosSync == savedSpindlePosSync && savedSpindlePosGlobal == spindlePosGlobal && showAngle == savedShowAngle && showTacho == savedShowTacho && moveStep == savedMoveStep &&
       mode == savedMode && measure == savedMeasure && x.pos == x.savedPos && x.originPos == x.savedOriginPos && x.posGlobal == x.savedPosGlobal && x.motorPos == x.savedMotorPos && x.leftStop == x.savedLeftStop && x.rightStop == x.savedRightStop && x.disabled == x.savedDisabled &&
       y.pos == y.savedPos && y.originPos == y.savedOriginPos && y.posGlobal == y.savedPosGlobal && y.motorPos == y.savedMotorPos && y.leftStop == y.savedLeftStop && y.rightStop == y.savedRightStop && y.disabled == y.savedDisabled &&
@@ -6654,6 +6968,9 @@ bool saveIfChanged() {
   pref.begin(PREF_NAMESPACE);
   if (dupr != savedDupr) pref.putLong(PREF_DUPR, savedDupr = dupr);
   if (starts != savedStarts) pref.putInt(PREF_STARTS, savedStarts = starts);
+  if (diamondLeadInDu != savedDiamondLeadInDu) pref.putLong(PREF_DIAMOND_IN, savedDiamondLeadInDu = diamondLeadInDu);
+  if (diamondLeadOutDu != savedDiamondLeadOutDu) pref.putLong(PREF_DIAMOND_OUT, savedDiamondLeadOutDu = diamondLeadOutDu);
+  if (diamondIntendedRpm != savedDiamondIntendedRpm) pref.putInt(PREF_DIAMOND_RPM, savedDiamondIntendedRpm = diamondIntendedRpm);
   if (z.pos != z.savedPos) pref.putLong(PREF_POS_Z, z.savedPos = z.pos);
   if (z.posGlobal != z.savedPosGlobal) pref.putLong(PREF_POS_GLOBAL_Z, z.savedPosGlobal = z.posGlobal);
   if (z.originPos != z.savedOriginPos) pref.putLong(PREF_ORIGIN_POS_Z, z.savedOriginPos = z.originPos);
@@ -8188,7 +8505,7 @@ void setModeFromLoop(int value) {
   if (isOn) {
     setIsOnFromLoop(false);
   }
-  if (mode == MODE_THREAD) {
+  if (isThreadingMode()) {
     setStarts(1);
   } else if (mode == MODE_ASYNC || mode == MODE_Y) {
     setAsyncTimerEnable(false);
@@ -8196,6 +8513,7 @@ void setModeFromLoop(int value) {
     resetJoystickLatheFeed();
   }
   mode = value;
+  diamondMessage = "";
   setupIndex = 0;
   if (mode == MODE_JOYSTICK) {
     resetJoystickLatheFeed();
@@ -8317,7 +8635,7 @@ void adjustPitch(bool plus) {
 void buttonPlusMinusPress(bool plus) {
   // Mutex is aquired in setDupr() and setStarts().
   bool minus = !plus;
-  if (mode == MODE_THREAD && setupIndex == 2) {
+  if (isThreadingMode() && setupIndex == 2) {
     if (minus && starts > 1) {
       setStarts(starts - 1);
     } else if (plus && starts < STARTS_MAX) {
@@ -8335,6 +8653,7 @@ void buttonPlusMinusPress(bool plus) {
 }
 
 void buttonOnOffPress(bool on) {
+  if (on && !isOn && mode == MODE_DIAMOND) diamondMessage = "";
   resetMillis = millis();
   bool missingZStops = needZStops() && (z.leftStop == LONG_MAX || z.rightStop == LONG_MIN);
   if (on && isPassMode() && (missingZStops || x.leftStop == LONG_MAX || x.rightStop == LONG_MIN)) {
@@ -8342,10 +8661,12 @@ void buttonOnOffPress(bool on) {
   } else if (!isOn && on && mode == MODE_GCODE && gcodeProgramIndex >= gcodeProgramCount && setupIndex == 1) {
     beep();
   } else if (!isOn && on && setupIndex < getLastSetupIndex()) {
-    if (mode == MODE_THREAD && setupIndex == 3) setConeRatio(0);
+    if (isThreadingMode() && setupIndex == 3) setConeRatio(0);
+    if (mode == MODE_DIAMOND && setupIndex == 4 && !confirmDiamondRpm(-1)) return;
+    if (mode == MODE_DIAMOND && setupIndex == 5 && !confirmDiamondEnds(-1)) return;
     // Move to the next setup step.
     setupIndex++;
-  } else if (isOn && on && (mode == MODE_TURN || mode == MODE_FACE || mode == MODE_THREAD)) {
+  } else if (isOn && on && (mode == MODE_TURN || mode == MODE_FACE || isThreadingMode())) {
     // Move to the next pass.
     opIndexAdvanceFlag = true;
   } else if (!on && (z.movingManually || x.movingManually || y.movingManually)) {
@@ -8472,6 +8793,7 @@ void buttonReversePress() {
 }
 
 void numpadPress(int digit) {
+  if (mode == MODE_DIAMOND && !isOn) diamondMessage = "";
   if (!inNumpad) {
     numpadIndex = 0;
   }
@@ -8560,7 +8882,14 @@ bool processNumpadResult(int keyCode) {
     if (isPassMode() && setupIndex == 1) {
       setTurnPasses(int(min(PASSES_MAX, numpadResult)));
       setupIndex++;
-    } else if (mode == MODE_THREAD && setupIndex == 3) {
+    } else if (mode == MODE_DIAMOND && setupIndex == 4) {
+      if (confirmDiamondRpm(numpadResult)) setupIndex++;
+    } else if (mode == MODE_DIAMOND && setupIndex == 5) {
+      // Length uses inch units even when pitch is being displayed as TPI.
+      long quantumDu = measure == MEASURE_METRIC ? 10L : 254L;
+      long distanceDu = numpadResult <= 10000000L/quantumDu ? numpadResult*quantumDu : LONG_MAX;
+      if (confirmDiamondEnds(distanceDu)) setupIndex++;
+    } else if (isThreadingMode() && setupIndex == 3) {
       setConeRatio(newConeRatio);
       setupIndex++;
     } else if (mode == MODE_CONE && setupIndex == 1) {
@@ -8777,6 +9106,7 @@ int processNextionMessage() {
         case 23: code = B_MODE_XGEAR; break;
         case 25: code = B_MODE_JOYSTICK; break;
         case 27: code = B_MODE_SLOT; break;
+        case 28: code = B_MODE_DIAMOND; break;
       }
     }
     if (code != 0) {
@@ -8963,7 +9293,8 @@ void processKeypadEvent() {
     else if (mode == MODE_CONE) setModeFromTask(MODE_CUT);
     else if (mode == MODE_CUT) setModeFromTask(MODE_SLOT);
     else if (mode == MODE_SLOT) setModeFromTask(MODE_THREAD);
-    else if (mode == MODE_THREAD) setModeFromTask(MODE_ELLIPSE);
+    else if (mode == MODE_THREAD) setModeFromTask(MODE_DIAMOND);
+    else if (mode == MODE_DIAMOND) setModeFromTask(MODE_ELLIPSE);
     else if (mode == MODE_ELLIPSE) setModeFromTask(MODE_GCODE);
     else if (mode == MODE_GCODE) setModeFromTask(MODE_ASYNC);
     else if (mode == MODE_ASYNC) setModeFromTask(y.active ? MODE_Y : MODE_NORMAL);
@@ -8981,6 +9312,8 @@ void processKeypadEvent() {
     setModeFromUi(MODE_CUT, eventFromNextion);
   } else if (keyCode == B_MODE_SLOT) {
     setModeFromUi(MODE_SLOT, eventFromNextion);
+  } else if (keyCode == B_MODE_DIAMOND) {
+    setModeFromUi(MODE_DIAMOND, eventFromNextion);
   } else if (keyCode == B_MODE_THREAD) {
     setModeFromUi(MODE_THREAD, eventFromNextion);
   }
@@ -9228,13 +9561,8 @@ void modeTurn(Axis* main, Axis* aux) {
       opSubIndex = 0;
     }
   } else if (opIndex <= turnPasses * starts) {
-    if (opIndexAdvanceFlag && (opIndex + starts) < turnPasses * starts) {
-      opIndexAdvanceFlag = false;
-      opIndex += starts;
-    }
-    float fraction = (turnPasses - ceil(opIndex / float(starts))) / turnPasses;
-    if (mode == MODE_THREAD) fraction = fraction * fraction; // make initial passed larger, final passes smaller
-    long auxPos = auxEndStop - (auxEndStop - auxStartStop) * fraction;
+    advanceThreadPassIfRequested(starts);
+    long auxPos = threadPassDepth(auxStartStop,auxEndStop,starts);
     // Bringing X to starting position.
     if (opSubIndex == 0) {
       stepToFinal(aux, auxPos);
@@ -9256,17 +9584,7 @@ void modeTurn(Axis* main, Axis* aux) {
     if (opSubIndex == 2) {
       // In case we were pushed to the next opIndex before finishing the current one.
       long mainTargetPos = posFromSpindle(main, spindlePosAvg, true);
-      long auxTargetPos = auxPos;
-      if (mode == MODE_THREAD && coneRatio != 0) {
-        float coneEffectRatio = -coneRatio / 2 / main->motorSteps * aux->motorSteps / aux->screwPitch * main->screwPitch * (auxForward ? 1 : -1);
-        auxTargetPos = auxPos + round(mainTargetPos * coneEffectRatio);
-      }
-
-      if (auxTargetPos > aux->leftStop) auxTargetPos = aux->leftStop;
-      if (auxTargetPos < aux->rightStop) auxTargetPos = aux->rightStop;
-
-      stepToContinuous(main, mainTargetPos);
-      stepToContinuous(aux, auxTargetPos);
+      feedThreadPass(main,aux,mainTargetPos,auxPos,0);
       if (main->pos == mainEndStop || (coneRatio != 0 && aux->pos == (opDuprSign > 0 ? auxStartStop : auxEndStop))) {
         opSubIndex = 3;
       }
@@ -9614,6 +9932,7 @@ void processSpindleCounter() {
   spindleEncTimeIndex += abs(delta);
 
   spindlePos += delta;
+  if (mode == MODE_DIAMOND && isOn) diamondTicks += delta;
   spindlePosGlobal += delta;
   if (spindlePosGlobal > ENCODER_STEPS_INT) {
     spindlePosGlobal -= ENCODER_STEPS_INT;
@@ -9730,6 +10049,9 @@ void setup() {
 
   isOn = false;
   savedDupr = dupr = pref.getLong(PREF_DUPR);
+  savedDiamondLeadInDu = diamondLeadInDu = max(1L, min(10000000L, pref.getLong(PREF_DIAMOND_IN, 10000)));
+  savedDiamondLeadOutDu = diamondLeadOutDu = max(1L, min(10000000L, pref.getLong(PREF_DIAMOND_OUT, 10000)));
+  savedDiamondIntendedRpm = diamondIntendedRpm = max(0, min(1000000, int(pref.getInt(PREF_DIAMOND_RPM, 0))));
   motionMutex = xSemaphoreCreateMutex();
   savedStarts = starts = min(STARTS_MAX, max(static_cast<int32_t>(1), pref.getInt(PREF_STARTS)));
   z.savedPos = z.pos = pref.getLong(PREF_POS_Z);
@@ -9761,7 +10083,7 @@ void setup() {
   savedShowTacho = showTacho = pref.getBool(PREF_SHOW_TACHO);
   savedMoveStep = moveStep = pref.getLong(PREF_MOVE_STEP, MOVE_STEP_1);
   savedMode = pref.getInt(PREF_MODE);
-  if (savedMode < MODE_NORMAL || savedMode > MODE_SLOT || (savedMode == MODE_Y && !ACTIVE_Y)) savedMode = MODE_NORMAL;
+  if (savedMode < MODE_NORMAL || savedMode > MODE_DIAMOND || (savedMode == MODE_Y && !ACTIVE_Y)) savedMode = MODE_NORMAL;
   setModeFromLoop(savedMode);
   savedMeasure = measure = pref.getInt(PREF_MEASURE);
   savedConeRatio = coneRatio = pref.getFloat(PREF_CONE_RATIO, coneRatio);
@@ -9841,6 +10163,8 @@ void loop() {
     modeSlot();
   } else if (mode == MODE_CONE) {
     modeCone();
+  } else if (mode == MODE_DIAMOND) {
+    modeDiamond();
   } else if (mode == MODE_THREAD) {
     modeTurn(&z, &x);
   } else if (mode == MODE_ELLIPSE) {

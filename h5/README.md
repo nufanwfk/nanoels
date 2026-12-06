@@ -487,6 +487,67 @@ All Z and X soft limits must be set before the operation can be started. The num
 
 The Web UI setting `Slot left reduction` defaults to 0. For blind slots, increase it slightly to shorten each successive left cut and leave space for chip accumulation near the blind end.
 
+### Diamond threading
+
+DIAMOND cuts matching right- and left-hand multi-start threads while the spindle
+keeps rotating in the same direction. Positive pitch cuts from the right Z
+stop first; negative pitch starts at the left. As in THREAD, pitch is the
+spacing between starts; lead per revolution is `abs(pitch) * starts`. Use a
+cutter suitable for both travel directions.
+
+Set all four X/Z stops and pitch, select DIAMOND from the mode menu or Web UI,
+and use the existing keypad/Enter workflow:
+
+1. Number of depth passes.
+2. External/internal operation (Left/Right) and starts (Plus/Minus).
+3. Optional cone ratio, using the ordinary threading convention.
+4. Intended **whole-number RPM**. With the spindle running, Enter confirms its
+   measured RPM; when stopped, enter RPM on the keypad. Values above the
+   available travel and participating-axis motion limit are rejected.
+5. Minimum lead-in/out **at each end**. The prompt shows the calculated minimum
+   for that RPM and current Z/X settings. Enter accepts the suggested or previous
+   larger value; keypad entry can select a larger distance. Smaller distances
+   and spans leaving no finished section are rejected. In MM, `1000` means
+   1.000 mm; in IN **or TPI**, `1000` means 1.000 inch (the normal 0.001-inch
+   coordinate-entry convention). This field is a length, never reciprocal TPI.
+6. Confirm usable thread length and intended/permitted maximum RPM. Both end
+   regions are inside the existing Z stops: finished length is
+   `Z span - lead-in - lead-out`. Actual RPM is checked again before starting.
+   The cycle may be enabled with a stopped spindle and waits for spindle motion.
+
+One UI distance sets both ends equally. The stored variables are separate so a
+future UI can offer asymmetric ends. Suggested distances are rounded upwards
+onto the active keypad distance grid. The planner uses effective lead, Z and
+(taper-dependent) X speed/acceleration, and an encoder/step quantization allowance.
+It does not measure torque or physical lost steps. Confirm the machine's motion
+settings and qualify the feature with the tool clear before taking a shallow cut.
+
+Each start is cut outbound and back at the same depth, without retracting X.
+All starts are completed in both hands before automatic depth advancement.
+Depth increments, taper and axis commands use the same backend as THREAD.
+Pressing Start/Enter during a cut advances the depth target **immediately**,
+including during the return cut, just as in normal threading. This operator
+command overrides the normal all-starts-at-one-depth sequence.
+
+The end regions accommodate spindle-synchronized acceleration/deceleration,
+backlash take-up and phase waits. Grooves there may curve, and stationary waits
+can leave circumferential marks; provide relief or sacrificial material there.
+Each hand/start repeats its phase across depths. The code-level
+`diamondReversePhaseOffsetDegrees`, initially 0 degrees, offsets only the
+reverse hand and is rounded to encoder resolution. There is no phase-offset UI.
+
+Stop has the existing threading behavior: cancel queued axis motion, reset the
+cycle, and **do not retract X or stop the spindle**. There is no new diamond-only
+in-cut RPM, spindle-reversal or following-lag abort, and no extra parameter locks.
+The existing local spindle controller's mechanical overspeed protection is
+unchanged. Shared in-cut RPM protection and thread Stop retraction are separate
+`local/ui` backlog items covering all threading modes.
+
+An unchanged physical Nextion panel can select DIAMOND through the Web UI or a
+configured `modeDiamond` keyboard binding / keyboard mode cycle. Updated menus
+use ordinary Nextion page 1/component 28, action 114; existing IDs are unchanged.
+Run `python3 h5/tests/run_diamond_tests.py` for planner and actual-backend host tests.
+
 ### Automatic threading
 
 Press 🖥️`bMode` to switch to the automatic threading which will cut a thread (optionally multi-start one) in multiple passes.
