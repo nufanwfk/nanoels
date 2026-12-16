@@ -3797,12 +3797,12 @@ struct Axis {
   long nextRightStop; // right stop value that should be applied asap
   bool nextRightStopFlag; // whether nextRightStop requires attention
 
-  long speed; // motor speed in steps / second
+  int64_t speedSquared; // exact ramp state, (steps / second)^2
+  float speed; // cached pulse rate so polling doesn't require a square root
   long speedStart; // Initial speed of a motor, steps / second.
   long speedMax; // To limit max speed e.g. for manual moves
   long speedManualMove; // Maximum speed of a motor during manual move, steps / second.
   long acceleration; // Acceleration of a motor, steps / second ^ 2.
-  long decelerateSteps; // Number of steps before the end position the deceleration should start.
 
   bool direction; // To reset speed when direction changes.
   bool directionInitialized;
@@ -3830,6 +3830,16 @@ struct Axis {
   long pulsePosAvg;
   PulseCounter pulseCounter;
 };
+
+int64_t squaredRate(long rate) {
+  return int64_t(rate) * rate;
+}
+
+// Reset both the ramp and the cached rate on a new direction or explicit speed change.
+void setAxisSpeed(Axis* a, long rate) {
+  a->speedSquared = squaredRate(rate);
+  a->speed = rate;
+}
 
 void initAxis(Axis* a, char name, bool active, bool rotational, float motorSteps, float screwPitch, float pulsePerRevolution, long speedStart, long speedManualMove,
     long acceleration, bool invertStepper, bool invertEnable, bool needsRest, long maxTravelMm, long backlashDu, int ena, int dir, int step, int pulseA, int pulseB, PulseCounter pulseCounter) {
@@ -3862,17 +3872,11 @@ void initAxis(Axis* a, char name, bool active, bool rotational, float motorSteps
   a->savedRightStop = 0;
   a->nextRightStopFlag = false;
 
-  a->speed = speedStart;
+  setAxisSpeed(a, speedStart);
   a->speedStart = speedStart;
   a->speedMax = LONG_MAX;
   a->speedManualMove = speedManualMove;
   a->acceleration = acceleration;
-  a->decelerateSteps = 0;
-  long s = speedManualMove;
-  while (s > speedStart) {
-    a->decelerateSteps++;
-    s -= a->acceleration / float(s);
-  }
 
   a->direction = true;
   a->directionInitialized = false;
@@ -6855,8 +6859,9 @@ int waitForNextJoystickPulseDelta(Axis* a, int sign) {
       continue;
     }
     if (pulseDeltaMatchesDirection(pulseDelta, sign)) {
-      if (a->speed < a->speedMax) {
-        a->speed = a->speedMax;
+      if (xSemaphoreTake(a->mutex, 1) == pdTRUE) {
+        if (a->speed < a->speedMax) setAxisSpeed(a, a->speedMax);
+        xSemaphoreGive(a->mutex);
       }
       return pulseDelta;
     }
@@ -6956,7 +6961,7 @@ void cancelPendingJoystickMove(JoystickAxisState* joystickAxis, int previousDire
     axis->pendingPos = 0;
     axis->fractionalPos = 0;
     axis->continuous = false;
-    axis->speed = axis->speedStart;
+    setAxisSpeed(axis, axis->speedStart);
   }
   xSemaphoreGive(axis->mutex);
 }
@@ -7298,7 +7303,7 @@ bool stepToFinal(Axis* a, long newPos) {
 void setDir(Axis* a, bool dir) {
   // Start slow if direction changed.
   if (a->direction != dir || !a->directionInitialized) {
-    a->speed = a->speedStart;
+    setAxisSpeed(a, a->speedStart);
     a->direction = dir;
     a->directionInitialized = true;
     digitalWrite(a->dir, dir ^ a->invertStepper);
@@ -8994,19 +8999,44 @@ void taskKeypad(void *param) {
   vTaskDelete(NULL);
 }
 
+// Called after a pulse with the axis mutex held. In one motor step, v^2
+// changes by 2*a. Keep the full value even if the change in v is below 1.
+void advanceAxisRamp(Axis* a) {
+  const int64_t increment = 2LL * a->acceleration;
+  const int64_t limit = squaredRate(max(1L, a->speedMax));
+  int64_t next = a->speedSquared + increment;
+  if (!a->continuous) {
+    // Bound the next rate by the speed from which we can still brake to the
+    // start rate. Reserve two slow steps and include motor backlash travel.
+    const int64_t remaining = a->pendingPos < 0 ? -int64_t(a->pendingPos) : int64_t(a->pendingPos);
+    const int64_t brakingSteps = remaining > 2 ? remaining - 2 : 0;
+    const int64_t approach = squaredRate(a->speedStart) + increment * brakingSteps;
+    // A shortened target may already be inside the braking distance. Brake
+    // at the configured rate without ever extending the requested travel.
+    if (next > approach) next = max(approach, a->speedSquared - increment);
+  }
+  if (next > limit) next = limit;
+  if (next != a->speedSquared) {
+    a->speedSquared = next;
+    a->speed = sqrtf(float(next));
+  }
+}
+
 void moveAxis(Axis* a) {
   // Most of the time a step isn't needed.
   if (a->pendingPos == 0) {
-    if (a->speed > a->speedStart) {
-      a->speed--;
+    if (a->speed > a->speedStart && xSemaphoreTake(a->mutex, 0) == pdTRUE) {
+      if (a->pendingPos == 0 && a->speed > a->speedStart) {
+        setAxisSpeed(a, max(a->speedStart, long(a->speed) - 1));
+      }
+      xSemaphoreGive(a->mutex);
     }
     return;
   }
 
-  unsigned long nowUs = micros();
-  float delayUs = 1000000.0 / a->speed;
-  if (nowUs - a->stepStartUs < delayUs - 5) {
-    // Not enough time has passed to issue this step.
+  // Measure from the last pulse, without allowing a fixed early-step offset.
+  const float delayUs = 1000000.0f / a->speed;
+  if (micros() - a->stepStartUs < delayUs) {
     return;
   }
 
@@ -9017,6 +9047,7 @@ void moveAxis(Axis* a) {
       setDir(a, dir);
 
       DLOW(a->step);
+      a->stepStartUs = micros();
       int delta = dir ? 1 : -1;
       a->pendingPos -= delta;
       if (dir && a->motorPos >= a->pos) {
@@ -9027,14 +9058,7 @@ void moveAxis(Axis* a) {
       a->motorPos += delta;
       a->posGlobal += delta;
 
-      bool accelerate = a->continuous || a->pendingPos >= a->decelerateSteps || a->pendingPos <= -a->decelerateSteps;
-      a->speed += (accelerate ? 1 : -1) * a->acceleration * delayUs / 1000000.0;
-      if (a->speed > a->speedMax) {
-        a->speed = a->speedMax;
-      } else if (a->speed < a->speedStart) {
-        a->speed = a->speedStart;
-      }
-      a->stepStartUs = nowUs;
+      advanceAxisRamp(a);
 
       DHIGH(a->step);
     }
@@ -9094,7 +9118,7 @@ bool rebaseJoystickLatheAxis(Axis* a, long pitch) {
   a->fractionalPos = 0;
   a->pendingPos = 0;
   a->continuous = false;
-  a->speed = a->speedStart;
+  setAxisSpeed(a, a->speedStart);
 
   xSemaphoreGive(a->mutex);
   return true;
