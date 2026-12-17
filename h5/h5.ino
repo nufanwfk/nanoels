@@ -177,6 +177,8 @@ const long DEFAULT_SLOT_LEFT_REDUCTION_DU = 0; // Shorten each slotting pass by 
 long SLOT_LEFT_REDUCTION_DU = DEFAULT_SLOT_LEFT_REDUCTION_DU;
 const long SAVE_DELAY_US = 5000000; // Wait 5s after last save and last change of saveable data before saving again
 const long DIRECTION_SETUP_DELAY_US = 10; // Stepper driver needs some time to adjust to direction change
+const unsigned long STEP_PULSE_US = 10; // Active-low pulse, shared with the async timer.
+const unsigned long STEP_HIGH_US = 4; // Minimum idle interval before moveAxis can pulse again.
 const long STEPPED_ENABLE_DELAY_MS = 100; // Delay after stepper is enabled and before issuing steps
 
 // Version of the pref storage format, should be changed when non-backward-compatible
@@ -3807,6 +3809,7 @@ struct Axis {
   bool direction; // To reset speed when direction changes.
   bool directionInitialized;
   unsigned long stepStartUs;
+  unsigned long stepEndUs;
   int stepperEnableCounter;
   bool disabled;
   bool savedDisabled;
@@ -3881,6 +3884,7 @@ void initAxis(Axis* a, char name, bool active, bool rotational, float motorSteps
   a->direction = true;
   a->directionInitialized = false;
   a->stepStartUs = 0;
+  a->stepEndUs = 0;
   a->stepperEnableCounter = 0;
   a->disabled = false;
   a->savedDisabled = false;
@@ -8137,6 +8141,16 @@ void applyStarts() {
   markOrigin();
 }
 
+// Keep the pulse independent of how much work the ramp does on this step.
+// Measure the requested period from the falling edge, including the pulse.
+void IRAM_ATTR emitStepPulse(Axis* a) {
+  DLOW(a->step);
+  a->stepStartUs = micros();
+  delayMicroseconds(STEP_PULSE_US);
+  DHIGH(a->step);
+  a->stepEndUs = micros();
+}
+
 // Only used for async movement in ASYNC and Y modes.
 // Keep code in this method to absolute minimum to achieve high stepper speeds.
 void IRAM_ATTR onAsyncTimer() {
@@ -8159,10 +8173,7 @@ void IRAM_ATTR onAsyncTimer() {
     return;
   }
 
-  DLOW(a->step);
-  a->stepStartUs = micros();
-  delayMicroseconds(10);
-  DHIGH(a->step);
+  emitStepPulse(a);
 }
 
 void resetJoystickLatheFeed() {
@@ -9034,9 +9045,10 @@ void moveAxis(Axis* a) {
     return;
   }
 
-  // Measure from the last pulse, without allowing a fixed early-step offset.
+  // A delayed rising edge must still leave enough high time for the driver.
   const float delayUs = 1000000.0f / a->speed;
-  if (micros() - a->stepStartUs < delayUs) {
+  const unsigned long nowUs = micros();
+  if (nowUs - a->stepStartUs < delayUs || nowUs - a->stepEndUs < STEP_HIGH_US) {
     return;
   }
 
@@ -9046,8 +9058,7 @@ void moveAxis(Axis* a) {
       bool dir = a->pendingPos > 0;
       setDir(a, dir);
 
-      DLOW(a->step);
-      a->stepStartUs = micros();
+      emitStepPulse(a);
       int delta = dir ? 1 : -1;
       a->pendingPos -= delta;
       if (dir && a->motorPos >= a->pos) {
@@ -9059,8 +9070,6 @@ void moveAxis(Axis* a) {
       a->posGlobal += delta;
 
       advanceAxisRamp(a);
-
-      DHIGH(a->step);
     }
     xSemaphoreGive(a->mutex);
   }
