@@ -8141,13 +8141,14 @@ void applyStarts() {
   markOrigin();
 }
 
-// Measure the step period from the falling edge and idle time from the rising edge.
-inline void IRAM_ATTR beginStepPulse(Axis* a) {
+// Keep both helpers in IRAM for the timer ISR. Declaring them inline can
+// separate Xtensa literal pools from the code that references them.
+void IRAM_ATTR beginStepPulse(Axis* a) {
   DLOW(a->step);
   a->stepStartUs = micros();
 }
 
-inline void IRAM_ATTR endStepPulse(Axis* a) {
+void IRAM_ATTR endStepPulse(Axis* a) {
   DHIGH(a->step);
   a->stepEndUs = micros();
 }
