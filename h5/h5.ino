@@ -8141,12 +8141,13 @@ void applyStarts() {
   markOrigin();
 }
 
-// Keep the pulse independent of how much work the ramp does on this step.
-// Measure the requested period from the falling edge, including the pulse.
-void IRAM_ATTR emitStepPulse(Axis* a) {
+// Measure the step period from the falling edge and idle time from the rising edge.
+inline void IRAM_ATTR beginStepPulse(Axis* a) {
   DLOW(a->step);
   a->stepStartUs = micros();
-  delayMicroseconds(STEP_PULSE_US);
+}
+
+inline void IRAM_ATTR endStepPulse(Axis* a) {
   DHIGH(a->step);
   a->stepEndUs = micros();
 }
@@ -8173,7 +8174,9 @@ void IRAM_ATTR onAsyncTimer() {
     return;
   }
 
-  emitStepPulse(a);
+  beginStepPulse(a);
+  delayMicroseconds(STEP_PULSE_US);
+  endStepPulse(a);
 }
 
 void resetJoystickLatheFeed() {
@@ -9058,7 +9061,7 @@ void moveAxis(Axis* a) {
       bool dir = a->pendingPos > 0;
       setDir(a, dir);
 
-      emitStepPulse(a);
+      beginStepPulse(a);
       int delta = dir ? 1 : -1;
       a->pendingPos -= delta;
       if (dir && a->motorPos >= a->pos) {
@@ -9070,6 +9073,11 @@ void moveAxis(Axis* a) {
       a->posGlobal += delta;
 
       advanceAxisRamp(a);
+
+      // Position and ramp work count toward the LOW time. Wait past the
+      // last tick since micros() can truncate a partial microsecond.
+      while (micros() - a->stepStartUs <= STEP_PULSE_US) {}
+      endStepPulse(a);
     }
     xSemaphoreGive(a->mutex);
   }
