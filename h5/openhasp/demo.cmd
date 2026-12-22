@@ -1,0 +1,19 @@
+p1b2.text=Diameter 0.500
+p1b3.text=OFF
+p1b4.text=GEAR
+p1b5.text=0.010
+p1b6.text=IN
+p1b7.text=0.001
+p1b8.text=1700
+p1b9.text=65.23
+p1b10.text=359.95°
+p1b12.text=-0.250
+p1b13.text=0.100
+p1b14.text=0.200
+p1b17.text=
+p1b16.text=
+p1b18.text=
+p1b21.text=0.125
+p1b20.text=1.000
+p1b22.text=0.500
+page 1
