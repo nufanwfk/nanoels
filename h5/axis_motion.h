@@ -1,0 +1,182 @@
+// What a mode can ask of an axis: go to a position, follow the spindle, slow to a
+// stop, and report. A mode that uses only these does not care what makes the steps.
+//
+// Call them from loop(), like the modes do. A request keeps running until it is
+// done, so ask once and then watch the report. All positions are Axis::pos steps.
+// Following needs the spindle turning forward. It waits for that if it has to.
+//
+// Stops are up to the mode: a request must already end within them. Turning the
+// operation off or zeroing an axis drops its request.
+//
+// This is the stock version. It moves the target and lets moveAxis() step.
+#pragma once
+
+// A thread, or any other path locked to the spindle.
+struct SpindleLine {
+  int startAngle;       // Start when the spindle next passes this encoder count, 0 to ENCODER_STEPS_INT - 1.
+  // How far the path is behind the axis at that moment, in steps. The axis sets
+  // off right away, and the path catches up with it as it gets up to speed.
+  double behind;
+  double stepsPerCount; // Axis steps per encoder count.
+};
+
+struct AxisReport {
+  bool busy;      // Still working on the last request.
+  bool following; // Started on a SpindleLine.
+  long pos;
+  float error; // Steps behind the line. Negative is ahead. Only valid while following.
+};
+
+// Each returns false if it can't be accepted now, for example while the axis is
+// busy with something else. Repeating the same axisGoTo() is fine.
+bool axisGoTo(Axis* a, long pos);
+// Follows until it has to slow down to stop at end.
+bool axisFollow(Axis* a, long end, const SpindleLine& line);
+// Slow down as fast as the axis can and stop, at the latest at the end of the request.
+void axisSlowToStop(Axis* a);
+AxisReport axisReport(const Axis* a);
+
+// ---------------------------------------------------------------- stock version
+
+long spindleModulo(long value);
+bool stepToContinuous(Axis* a, long newPos);
+
+enum AxisRequest { AXIS_NONE, AXIS_GO_TO, AXIS_FOLLOW, AXIS_SLOW };
+
+struct AxisMotion {
+  AxisRequest request;
+  long start, end;
+  SpindleLine line;
+  int angle;    // Last spindle angle seen.
+  long counts;  // Encoder counts since the start angle, negative before it.
+  long reached; // Furthest target so far, in steps from start.
+  double error;
+};
+AxisMotion axisMotions[3];
+
+AxisMotion* axisMotion(const Axis* a) {
+  return &axisMotions[a == &z ? 0 : a == &x ? 1 : 2];
+}
+
+void finishAxisMotion(Axis* a) {
+  a->speedMax = a->speedManualMove;
+  axisMotion(a)->request = AXIS_NONE;
+}
+
+// Positions are about to change meaning, or the operation is off.
+void cancelAxisMotion(Axis* a) {
+  if (axisMotion(a)->request != AXIS_NONE) finishAxisMotion(a);
+}
+
+// moveAxis() keeps its own speed, which can run above the spindle's pace.
+long axisSpeedNow(const Axis* a) {
+  const AxisMotion* m = axisMotion(a);
+  if (m->request != AXIS_FOLLOW || abs(a->pendingPos) > 1 || spindleEncTimeDiffBulk == 0) return long(a->speed);
+  return min(long(a->speed), long(m->line.stepsPerCount * RPM_BULK * 1000000.0 / spindleEncTimeDiffBulk));
+}
+
+long stepsToStop(const Axis* a, long speed) {
+  if (speed <= a->speedStart) return 1;
+  return ceil((double(speed) * speed - double(a->speedStart) * a->speedStart) / (2.0 * a->acceleration)) + 1;
+}
+
+// Fastest speed that can still stop in this many steps.
+long speedToStopIn(const Axis* a, long steps) {
+  return sqrtf(float(a->speedStart) * a->speedStart + 2.0f * a->acceleration * steps);
+}
+
+void brakeAxis(Axis* a, long stop, long speed) {
+  AxisMotion* m = axisMotion(a);
+  if (!stepToContinuous(a, stop)) return;
+  a->speedMax = max(speed, a->speedStart); // moveAxis() drops to this on its next step.
+  m->request = AXIS_SLOW;
+  m->end = stop;
+}
+
+bool axisGoTo(Axis* a, long pos) {
+  AxisMotion* m = axisMotion(a);
+  if (m->request == AXIS_GO_TO && m->end == pos) return true;
+  if (m->request != AXIS_NONE || a->movingManually || a->disabled) return false;
+  if (a->pos == pos && a->pendingPos == 0) return true;
+  // stepToFinal() would crawl: moveAxis() only speeds up while it is further away
+  // than it needs to stop from full speed.
+  a->speedMax = min(a->speedManualMove, speedToStopIn(a, labs(pos - a->pos)));
+  if (!stepToContinuous(a, pos)) return false;
+  m->request = AXIS_GO_TO;
+  m->end = pos;
+  return true;
+}
+
+bool axisFollow(Axis* a, long end, const SpindleLine& line) {
+  AxisMotion* m = axisMotion(a);
+  if (m->request != AXIS_NONE || a->movingManually || a->disabled || a->pendingPos != 0 || end == a->pos ||
+      line.startAngle < 0 || line.startAngle >= ENCODER_STEPS_INT || line.stepsPerCount <= 0 || line.behind < 0) return false;
+  m->start = a->pos;
+  m->end = end;
+  m->line = line;
+  m->angle = spindleModulo(spindlePosGlobal);
+  m->counts = -spindleModulo(line.startAngle - m->angle);
+  if (m->counts == 0) m->counts = -ENCODER_STEPS_INT; // This pass may be partly over, take the next one.
+  m->reached = 0;
+  m->error = 0;
+  m->request = AXIS_FOLLOW;
+  return true;
+}
+
+void axisSlowToStop(Axis* a) {
+  AxisMotion* m = axisMotion(a);
+  if (m->request == AXIS_FOLLOW && m->counts < 0) {
+    m->request = AXIS_NONE; // Hasn't started.
+    return;
+  }
+  if (m->request != AXIS_FOLLOW && m->request != AXIS_GO_TO) return;
+  long speed = axisSpeedNow(a);
+  long left = m->end - a->pos;
+  long steps = min(stepsToStop(a, speed), labs(left));
+  brakeAxis(a, a->pos + (left > 0 ? steps : -steps), speed);
+}
+
+AxisReport axisReport(const Axis* a) {
+  const AxisMotion* m = axisMotion(a);
+  bool following = m->request == AXIS_FOLLOW && m->counts >= 0;
+  return {m->request != AXIS_NONE, following, a->pos, following ? float(m->error) : 0};
+}
+
+// Steady acceleration by spindle angle that meets the path at the path's own pace.
+double pathTravel(const SpindleLine& line, long counts) {
+  double travel = counts * line.stepsPerCount;
+  if (travel >= 2 * line.behind) return travel - line.behind;
+  return travel * travel / (4 * line.behind);
+}
+
+// Called by loop() for each axis, before moveAxis().
+void serviceAxisMotion(Axis* a) {
+  AxisMotion* m = axisMotion(a);
+  if (m->request == AXIS_NONE) return;
+  if (m->request == AXIS_FOLLOW) {
+    int angle = spindleModulo(spindlePosGlobal);
+    int delta = angle - m->angle;
+    if (delta > ENCODER_STEPS_INT / 2) delta -= ENCODER_STEPS_INT;
+    if (delta < -ENCODER_STEPS_INT / 2) delta += ENCODER_STEPS_INT;
+    m->angle = angle;
+    m->counts += delta;
+    if (m->counts >= 0) {
+      int direction = m->end > m->start ? 1 : -1;
+      double travel = m->counts * m->line.stepsPerCount - m->line.behind;
+      m->error = travel - direction * (a->pos - m->start);
+      // Never back up, and never pass the end.
+      long target = min(max(long(floor(pathTravel(m->line, m->counts))), m->reached), labs(m->end - m->start));
+      if (target > m->reached) {
+        a->speedMax = LONG_MAX; // Keep up with the spindle, as in ordinary threading.
+        if (stepToContinuous(a, m->start + direction * target)) m->reached = target;
+      }
+      long speed = axisSpeedNow(a);
+      if (m->reached > 0 && labs(m->end - a->pos) <= stepsToStop(a, speed)) brakeAxis(a, m->end, speed);
+    }
+  } else if (m->request == AXIS_SLOW) {
+    a->speedMax = min(a->speedMax, speedToStopIn(a, labs(m->end - a->pos)));
+  } else {
+    a->speedMax = min(a->speedManualMove, speedToStopIn(a, abs(a->pendingPos)));
+  }
+  if (a->pos == m->end && a->pendingPos == 0) finishAxisMotion(a);
+}
