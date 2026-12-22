@@ -8855,6 +8855,10 @@ int screenTouchKeycode(const h5display::Event& touch) {
       case 23: code = B_MODE_XGEAR; break;
       case 25: code = B_MODE_JOYSTICK; break;
       case 27: code = B_MODE_SLOT; break;
+      case 28: // Diamond threading, if this firmware has it.
+        code = 114;
+        if (touch.down) setScreenPage(0);
+        break;
     }
   }
   if (code) {

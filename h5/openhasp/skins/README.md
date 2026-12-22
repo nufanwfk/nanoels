@@ -47,3 +47,6 @@ changing the source layouts. Then upload all files from exactly one skin folder
 to the panel filesystem root, select `/pages.jsonl` as the startup layout, and
 restart the panel. The emulator sends NanoELS its startup notification after
 the layout loads.
+
+All skins include DIAMOND on the mode menu, using Nextion page 1 / component 28.
+Its additional setup steps use the existing keypad and status field.

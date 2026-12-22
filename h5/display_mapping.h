@@ -86,5 +86,6 @@ static const Widget widgets[] = {
   {"p2b23", 1, 23, 535},
   {"p2b25", 1, 25, 537},
   {"p2b27", 1, 27, 539},
+  {"p2b28", 1, 28, 540},
 };
 } // namespace h5display

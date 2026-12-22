@@ -64,4 +64,5 @@
 | modeXGear | p2b23 |  | 1 / 23 | B_MODE_XGEAR |
 | modeJoy | p2b25 |  | 1 / 25 | B_MODE_JOYSTICK |
 | modeSlot | p2b27 |  | 1 / 27 | B_MODE_SLOT |
+| modeDiamond | p2b28 |  | 1 / 28 | B_MODE_DIAMOND |
 | localBack | p2b100 |  | None / None | LOCAL_PAGE_1 |

@@ -633,6 +633,16 @@
       "live_text": false
     },
     {
+      "name": "modeDiamond",
+      "openhasp": "p2b28",
+      "page": 2,
+      "id": 28,
+      "nextion_page": 1,
+      "nextion_component_id": 28,
+      "action": "B_MODE_DIAMOND",
+      "live_text": false
+    },
+    {
       "name": "localBack",
       "openhasp": "p2b100",
       "page": 2,
