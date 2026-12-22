@@ -538,6 +538,14 @@ You can adjust the pitch using 🖥️`mMinus`/`mPlus` to adjust the movement sp
 
 Async mode respects limits if they are set.
 
+### Hardware-timed motion
+
+Modes that use `axis_motion.h` get their steps from the RMT hardware of the ESP32-S3 instead of the main loop. All other modes are unchanged. A move can follow the spindle at any speed, forwards.
+
+Steps are handed out for 0.75 ms at a time, or one by one below 1400 steps/s, so the axes stop if the main loop, the motion task or the encoder stops. Settings, G-code and firmware are only written between moves.
+
+While an axis follows the spindle it may slow down twice as fast as its acceleration setting, because the spindle can sag when a cut starts.
+
 ## Self-compile firmware with Arduino IDE
 
 Use this path only when you need to change the firmware source or rebuild the `.bin` files yourself.
