@@ -18,6 +18,9 @@ struct SpindleLine {
   // off right away, and the path catches up with it as it gets up to speed.
   double behind;
   double stepsPerCount; // Axis steps per encoder count.
+  // How fast it may slow down for the end, in steps/s^2. 0 is the acceleration setting.
+  // INFINITY follows right up to the end and stops dead there.
+  double endBraking = 0;
 };
 
 struct AxisReport {
@@ -51,6 +54,7 @@ struct AxisMotion {
   long counts;  // Encoder counts since the start angle, negative before it.
   long reached; // Furthest target so far, in steps from start.
   double error;
+  double endBraking; // 0 for the acceleration setting.
 };
 AxisMotion axisMotions[3];
 
@@ -61,6 +65,7 @@ AxisMotion* axisMotion(const Axis* a) {
 void finishAxisMotion(Axis* a) {
   a->speedMax = a->speedManualMove;
   axisMotion(a)->request = AXIS_NONE;
+  axisMotion(a)->endBraking = 0;
 }
 
 // Positions are about to change meaning, or the operation is off.
@@ -75,14 +80,20 @@ long axisSpeedNow(const Axis* a) {
   return min(long(a->speed), long(m->line.stepsPerCount * RPM_BULK * 1000000.0 / spindleEncTimeDiffBulk));
 }
 
+double axisBraking(const Axis* a) {
+  const AxisMotion* m = axisMotion(a);
+  return m->endBraking ? m->endBraking : a->acceleration;
+}
+
 long stepsToStop(const Axis* a, long speed) {
   if (speed <= a->speedStart) return 1;
-  return ceil((double(speed) * speed - double(a->speedStart) * a->speedStart) / (2.0 * a->acceleration)) + 1;
+  return ceil((double(speed) * speed - double(a->speedStart) * a->speedStart) / (2.0 * axisBraking(a))) + 1;
 }
 
 // Fastest speed that can still stop in this many steps.
 long speedToStopIn(const Axis* a, long steps) {
-  return sqrtf(float(a->speedStart) * a->speedStart + 2.0f * a->acceleration * steps);
+  if (isinf(axisBraking(a))) return LONG_MAX;
+  return min(1e9, sqrt(double(a->speedStart) * a->speedStart + 2.0 * axisBraking(a) * steps));
 }
 
 void brakeAxis(Axis* a, long stop, long speed) {
@@ -119,6 +130,7 @@ bool axisFollow(Axis* a, long end, const SpindleLine& line) {
   if (m->counts == 0) m->counts = -ENCODER_STEPS_INT; // This pass may be partly over, take the next one.
   m->reached = 0;
   m->error = 0;
+  m->endBraking = line.endBraking;
   m->request = AXIS_FOLLOW;
   return true;
 }
@@ -126,12 +138,16 @@ bool axisFollow(Axis* a, long end, const SpindleLine& line) {
 void axisSlowToStop(Axis* a) {
   AxisMotion* m = axisMotion(a);
   if (m->request == AXIS_FOLLOW && m->counts < 0) {
-    m->request = AXIS_NONE; // Hasn't started.
+    finishAxisMotion(a); // Hasn't started.
     return;
   }
   if (m->request != AXIS_FOLLOW && m->request != AXIS_GO_TO) return;
   long speed = axisSpeedNow(a);
   long left = m->end - a->pos;
+  // Only brake harder if the end is too near.
+  double endBraking = m->endBraking;
+  m->endBraking = 0;
+  if (stepsToStop(a, speed) > labs(left)) m->endBraking = endBraking;
   long steps = min(stepsToStop(a, speed), labs(left));
   brakeAxis(a, a->pos + (left > 0 ? steps : -steps), speed);
 }
