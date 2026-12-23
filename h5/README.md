@@ -544,7 +544,7 @@ Modes that use `axis_motion.h` get their steps from the RMT hardware of the ESP3
 
 Steps are handed out for 0.75 ms at a time, or one by one below 1400 steps/s, so the axes stop if the main loop, the motion task or the encoder stops. Settings, G-code and firmware are only written between moves.
 
-While an axis follows the spindle it may slow down twice as fast as its acceleration setting, because the spindle can sag when a cut starts.
+An axis that follows the spindle speeds up and slows down at up to its acceleration setting. The spindle can sag when a cut starts, so use the highest setting that the motor passes.
 
 ## Self-compile firmware with Arduino IDE
 

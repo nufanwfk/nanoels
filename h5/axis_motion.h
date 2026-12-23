@@ -47,9 +47,6 @@ long spindleModulo(long value);
 void setDir(Axis* a, bool dir);
 
 const float RMT_USABLE_ACCELERATION = 0.8; // The worker keeps the rest for corrections.
-// An axis on a thread may slow down this much faster than it speeds up. It has to when
-// the spindle sags as the cut starts, and friction helps. H5 has one setting for both.
-const long RMT_FOLLOW_SLOWING = 2;
 const unsigned long RMT_REPORT_MAX_AGE_US = 8000;
 const unsigned long RMT_CAPTURE_KEEP_US = 2000000; // Keep timing the spindle between cuts.
 
@@ -115,7 +112,7 @@ bool startAxisMove(Axis* a, long pos, const SpindleLine* line) {
   move.startRate = a->speedStart;
   move.maxRate = min(a->speedManualMove, long(motion::maxStepRate));
   move.acceleration = a->acceleration;
-  move.deceleration = a->acceleration * (line != nullptr ? RMT_FOLLOW_SLOWING : 1);
+  move.deceleration = a->acceleration;
   if (line != nullptr) {
     move.follow = true;
     move.countsPerTurn = ENCODER_STEPS_INT;
