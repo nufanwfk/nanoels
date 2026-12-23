@@ -15,6 +15,7 @@ struct MotionState {
  float feed=0,feedAccel=0;
  int64_t launchCount=0;
  bool begun=false,withdrawn=false,slowing=false,launchArmed=false,launched=false;
+ bool ending=false; // slowing for the end harder than the usual limit
  const char* failure=nullptr;
 };
 struct MotionAxis:MotionState {
@@ -40,6 +41,7 @@ struct MotionAxis:MotionState {
    static_cast<MotionState&>(*this)=MotionState{};
    const unsigned index=axis.i;
    move=m;pace=m.startRate;
+   if(move.endDeceleration<move.deceleration)move.endDeceleration=move.deceleration;
    runRate=m.startRate>minRunRate?m.startRate:minRunRate;runPeriod=period(runRate,clockHz);
    if(runPeriod<=clockHz/100000||runPeriod>horizonUs*(clockHz/1000000))return fail("START_RATE");
    spec=Spec{horizonUs,clockHz,{},{},{},{},{}};
@@ -65,7 +67,7 @@ struct MotionAxis:MotionState {
    if(axis.total==axis.target()&&(!withdrawn||slowing)&&state!=State::Withdrawing){
      // The last step must be at a speed the axis can stop from, give or take 3 steps.
      const float last=state==State::Single?pace:float(clockHz)/float(axis.p),start=float(move.startRate);
-     if(!slowing&&last>1.1f*start+20.f&&last*last>start*start+6.f*float(move.deceleration))return fail("END_SPEED");
+     if(!slowing&&!deadStop()&&last>1.1f*start+20.f&&last*last>start*start+6.f*float(move.endDeceleration))return fail("END_SPEED");
      state=State::Complete;
    }else if(state==State::Withdrawing){state=State::Complete;}
    else if(state==State::Single){state=State::Waiting;}
@@ -102,14 +104,16 @@ struct MotionAxis:MotionState {
    if(count-double(launchCount)>(late>1.?late:1.)){launchCount+=move.countsPerTurn;return false;}
    launched=true;return true;
  }
+ IRAM_ATTR bool deadStop()const{return move.endDeceleration==Move::deadStop;}
  // Fastest speed from which the axis can still slow to its start speed by the
  // end, allowing for one control interval and the steps already granted.
  IRAM_ATTR float endSpeed(float speed)const{
+   if(deadStop())return float(move.maxRate);
    const uint32_t ahead=uint32_t(speed*float(controlUs+horizonUs)*1.e-6f)+3;
    const uint32_t left=axis.target()-axis.total;
    const float room=left>ahead?float(left-ahead):0.f;
    if(!(room>0))return float(move.startRate);
-   const float limit=CatchUp::root(float(move.startRate)*move.startRate+2.f*reserveFactor*float(move.deceleration)*room);
+   const float limit=CatchUp::root(float(move.startRate)*move.startRate+2.f*reserveFactor*float(move.endDeceleration)*room);
    return limit>float(move.startRate)?limit:float(move.startRate);
  }
  // Faster than it can stop from at once.
@@ -148,7 +152,11 @@ struct MotionAxis:MotionState {
    float soon=current+float(move.acceleration)*(controlUs*1.e-6f);
    if(soon>desired)soon=desired;
    const float end=endSpeed(current>soon?current:soon);
-   if(desired>end)desired=end;
+   if(desired>end){
+     desired=end;
+     // From here on it only gets slower, so the higher limit can stay.
+     if(!ending&&move.endDeceleration>move.deceleration){ending=true;spec.decel[axis.i]=move.endDeceleration;}
+   }
    if(running){
      // Too slow for continuous steps: slow to the lowest continuous speed and drain.
      const float stay=runRate>move.startRate?.95f:.8f;
@@ -168,7 +176,7 @@ struct MotionAxis:MotionState {
    const bool owed=desired>=lowest;
    if(!owed&&!(move.follow&&error>=1.f))return true;
    // Each step may change the speed by what the axis can do over one step.
-   const float faster=2.f*float(move.acceleration),slower=2.f*float(move.deceleration);
+   const float faster=2.f*float(move.acceleration),slower=2.f*float(ending?move.endDeceleration:move.deceleration);
    if(!axis.starts||float(now-lastSingleUs)*lowest>2.e6f)pace=lowest; // at rest
    float next=owed?desired:lowest;
    const float up=CatchUp::root(pace*pace+faster);

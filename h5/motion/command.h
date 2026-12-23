@@ -85,6 +85,10 @@ struct Move {
  uint32_t launchAngle=0,countsPerTurn=0;
  double lineTravel=0,stepsPerCount=0;
  uint32_t startRate=0,maxRate=0,acceleration=0,deceleration=0;
+ // Slowing down for the end may be harder, 0 for the same. With `deadStop` it keeps
+ // its speed up to the last step.
+ static constexpr uint32_t deadStop=UINT32_MAX;
+ uint32_t endDeceleration=0;
  bool valid()const{
    if(!motor.valid||!motor.target||!motor.snapshotValid()||!startRate||startRate>maxRate||
       !acceleration||!deceleration)return false;

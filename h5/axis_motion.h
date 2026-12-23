@@ -23,6 +23,9 @@ struct SpindleLine {
   // off right away, and the path catches up with it as it gets up to speed.
   double behind;
   double stepsPerCount; // Axis steps per encoder count.
+  // How fast it may slow down for the end, in steps/s^2. 0 is the acceleration setting.
+  // INFINITY follows right up to the end and stops dead there.
+  double endBraking = 0;
 };
 
 struct AxisReport {
@@ -120,6 +123,8 @@ bool startAxisMove(Axis* a, long pos, const SpindleLine* line) {
     move.launchAngle = spindleModulo(line->startAngle - spindlePosGlobal + spindleCount);
     move.lineTravel = -line->behind;
     move.stepsPerCount = line->stepsPerCount;
+    if (isinf(line->endBraking)) move.endDeceleration = motion::Move::deadStop;
+    else if (line->endBraking > a->acceleration) move.endDeceleration = min(line->endBraking, 1e9);
   }
   motion::ownStepPin(i, true);
   axisSlowRequested[i] = false;
