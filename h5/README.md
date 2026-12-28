@@ -500,9 +500,30 @@ Pressing 🖥️`mPlay` / ⌨️`Enter` guides through remaining steps:
 - Entering the number of passes - use numpad or 🖥️`mPlus`/`mMinus` / ⌨️`+`/`-`, confirm with 🖥️`mPlay` / ⌨️`Enter`
 - Selecting `External` or `Internal` operation - use 🖥️`m6`/`m7` or ⌨️`Left`/`Right` to change selection. Internal operations start from the 🖥️`tXUp` limit, external from the 🖥️`tXDown` limit. For multi-start thread, press 🖥️`mPlus` to add more starts. Confirm with 🖥️`mPlay` / ⌨️`Enter`
 - Enter optional cone ratio on the numpad. Confirm with 🖥️`mPlay` / ⌨️`Enter`
+- Enter optional thread length, see below. Confirm with 🖥️`mPlay` / ⌨️`Enter`. Not asked for tapered threads
 - Confirm the final `Go?` question with 🖥️`mPlay` / ⌨️`Enter`
 
 Turn on the spindle. Operation will proceed fully automatically and the cutter will return to the starting position when done.
+
+**The thread starts at Z 0.** Press Z0 with the tool at the start of the thread, and set the Z start stop far enough before it for Z to get up to speed. Set the stops as well, before starting the setup.
+
+**With a length** X starts to back out at the end of the length, and Z slows down between there and the end stop. This is easier on the lathe. Type the length (`1000` is 1.000 mm or 1.000 inch) or move the tool to the end of the thread.
+
+**Without a length** the thread goes on to the end stop. Z stops hard there, and then X backs out.
+
+The last step shows the highest spindle speed, and if something is short:
+
+- `Hard stop at end`: no length was set.
+- `Gutter 0.24, needs 0.59`: Z has to slow down faster than its acceleration setting. It still stops at the stop.
+- `Lead-in 0.80, needs 0.95`: there is room to get onto the thread, but if that fails, X can't back out before the work.
+
+Both are in mm or inches, for the speed the spindle turns at. If both are short they take turns.
+
+**It doesn't cut if the lead-in is too short for Z to be on the thread where it starts**. The highest spindle speed takes that into account. If the spindle turns faster it shows `Slow the spindle down` and waits. If no speed fits, setup says `Not enough room before the thread`.
+
+Z never goes past its stops. Set the X start stop at the surface of the work: between cuts X backs out past it by `Safe retract distance` in the settings, 0.5 mm unless changed. In a bore, make sure that the back of the tool has room for that. If Z isn't on the thread after its run-up, X backs out and it starts the same cut again, up to 5 times. If the tool may already have touched the thread, or Z loses it during the cut, X backs out and the operation ends. Below 30 RPM this isn't checked, so the spindle can be turned by hand. If the spindle gets faster than that during a cut, it is checked from then on. If the tool isn't at the thread yet, the cut starts again. New stops are used from the next cut on. Pitch and starts can't be changed while it runs.
+
+Tapered threads still work the way they did before, without a length and these checks.
 
 You can skip to the next pass using 🖥️`mPlay` / ⌨️`Enter` while the operation is running.
 
