@@ -226,6 +226,10 @@ Supported syntax:
 - `%` program start/end markers are accepted and ignored.
 - `Y` moves only work when the optional Y axis is enabled with `ACTIVE_Y`.
 
+A command that isn't supported stops the operation, and the rest of the program doesn't run. Remove such commands before running a program that has them, for example `G2`, `G3`, `G40` or `S`.
+
+For senders, `!` stops and `?` reports the status right away, also during a move. A saved program that was stopped with `!` can only be started again from the beginning.
+
 <img width="692" height="518" alt="h5v26" src="https://github.com/user-attachments/assets/16243b74-b248-450e-a368-536a61e6671a" />
 
 ## Custom keyboard mapping
