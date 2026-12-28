@@ -194,6 +194,8 @@ To generate GCode for your parts, upload STL model of your part to https://kachu
 
 Handwheels and limits have no effect when GCODE is running.
 
+`Thread offset` under `Stops and Axes` cuts the next threads a little to the side of where they would be, for example to widen a groove for a better fit. It moves them that far towards the spindle, or away from it if it is negative. Zero, the stops and the tool don't move. It is saved, so set it back to 0 for the next part.
+
 ### Supported GCode commands
 
 NanoEls implements a small uppercase RS274/GRBL-style subset for lathe work. Coordinates and feed values use the current GCode unit mode: `G21` for millimeters or `G20` for inches. GCODE mode starts in absolute positioning (`G90`) with the firmware default feed rate. Use one command per line when possible.
