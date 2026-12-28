@@ -171,7 +171,11 @@ UI options such as Accessibility are in the Web UI `UI` tab. They are browser-lo
 
 To generate GCode for your parts, upload STL model of your part to https://kachurovskiy.com/lathecode/ and specify parameters like stock diameter and tool used.
 
-Handwheels and limits have no effect when GCODE is running.
+Handwheels and limits have no effect when GCODE is running. The program is responsible for a safe path.
+
+A saved program is checked when you start it, before anything moves. If it has a command that isn't supported, the screen shows the line and it doesn't start. If it goes past a soft limit, the screen shows how far, such as `Z 1.250 past stop, OK?`. Press `ON` again to run it anyway, or `OFF`.
+
+Moves join without a stop. The speed only goes down for corners, as far as `Start speed` and `Acceleration` of the axes need it. If an axis with a backlash setting turns around, the axes stop for a moment to take it up. Moves wait while the spindle turns slower than 30 RPM.
 
 ### Supported GCode commands
 
@@ -179,9 +183,10 @@ NanoEls implements a small uppercase RS274/GRBL-style subset for lathe work. Coo
 
 Motion commands:
 
-- `G0`, `G00`, `G1`, `G01` - linear move on `X`, `Z`, and optionally `Y`. `G0` and `G1` use the same interpolation and feed handling. `F` sets feed in current units per minute and may be supplied on the move line, for example `G1 X12.5 Z-3 F120`.
-- `X...`, `Z...`, or `Y...` without a leading `G` - treated as a `G0`/`G1` move.
+- `G0`, `G00`, `G1`, `G01` - linear move on `X`, `Z`, and optionally `Y`. `G0` and `G1` use the same interpolation and feed handling. `F` sets the feed along the path in current units per minute and may be supplied on the move line, for example `G1 X12.5 Z-3 F120`.
+- `X...`, `Z...`, or `Y...` without a leading `G` - the same kind of move as the last one, `G1` at the start.
 - `G32` - single-pass spindle-synchronized threading move. `F` is the thread lead per spindle revolution in current units, not feed per minute. `F` must be positive; the thread direction comes from the axis movement direction, for example `G32 Z-10 F1.5`.
+- `G2`, `G02`, `G3`, `G03` - clockwise and counterclockwise arc, seen with `+X` up and `+Z` to the right. The center is `I` in `X` and `K` in `Z`, from the start of the arc, for example `G3 X10 Z-10 K-10`. Or give the radius, `G3 X10 Z-10 R10`, negative for the longer way around. `X` and `I` are radius values, as `X` is in all moves. An arc that ends where it starts, with `I` or `K`, is a full circle.
 
 Mode and setup commands:
 
@@ -196,18 +201,18 @@ Other accepted commands:
 
 - `F...` - set the modal feed rate for later `G0`/`G1` moves.
 - `M0`, `M1`, `M2`, `M30` - stop/end the running GCode program.
-- `T...` - accepted and ignored.
+- Accepted and ignored: `T...`, `S...`, `O...`, `G40`, `G49`, `G54`, `G64`, `G80`, `G97`, and `M3` to `M5` and `M7` to `M9`. The controller doesn't switch the spindle or coolant.
 
 Supported syntax:
 
-- Optional line numbers like `N10 G1 X1 Z2`; the `N...` prefix must be followed by a space.
+- Optional line numbers like `N10 G1 X1 Z2`.
 - Comments in `(parentheses)` or after `;` until the end of the line.
 - `%` program start/end markers are accepted and ignored.
 - `Y` moves only work when the optional Y axis is enabled with `ACTIVE_Y`.
 
-A command that isn't supported stops the operation, and the rest of the program doesn't run. Remove such commands before running a program that has them, for example `G2`, `G3`, `G40` or `S`.
+A command that isn't supported stops the operation, and the rest of the program doesn't run. 
 
-For senders, `!` stops and `?` reports the status right away, also during a move. A saved program that was stopped with `!` can only be started again from the beginning.
+For senders, each line gets `ok` when it is accepted, while `Lines ahead` in the `Machine Config` or fewer moves are waiting. `$C` turns a dry run on and off, while the controller is `OFF`: the lines that follow are checked and nothing moves. Errors and moves past a soft limit are reported with their line number, for a start from the present position. `!` stops and `?` reports the status right away, also during a move. A saved program that was stopped with `!` can only be started again from the beginning.
 
 <img width="692" height="518" alt="h5v26" src="https://github.com/user-attachments/assets/16243b74-b248-450e-a368-536a61e6671a" />
 
