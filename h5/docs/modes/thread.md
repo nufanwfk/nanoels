@@ -1,0 +1,148 @@
+# THREAD: automatic threading
+
+Cuts a thread in several passes: external or internal, right-hand or left-hand, with one or more starts, straight or tapered. Z follows the spindle, so every pass lands in the same groove.
+
+- [One cut](#one-cut)
+- [Before you start](#before-you-start)
+- [Setup](#setup)
+- [Passes](#passes)
+- [Thread length and room for Z](#thread-length-and-room-for-z)
+- [While it runs](#while-it-runs)
+- [Stopping](#stopping)
+- [Tapered threads](#tapered-threads)
+- [Fitting a thread](#fitting-a-thread)
+- [Messages](#messages)
+
+Names like 🖥️`mPlay` and ⌨️`Enter` are [buttons on the screen and keys](../../README.md#convention-for-referring-to-screen-or-keyboard-buttons-in-this-manual).
+
+## One cut
+
+![One cut of a right-hand external thread, with the speed of Z above the work and the path of the tool below it](../images/thread.png)
+
+The picture shows one cut at full depth of a right-hand external thread, with a thread length set. Read it from right to left. The bar at the top is the speed of Z. The line at the bottom is the path of the tool, where up is into the work. Distances are not to scale.
+
+A left-hand thread is the mirror image: it starts at the left and Z moves right. For an internal thread X moves the other way, from the bore into the wall.
+
+At the numbered points the controller decides whether to go on:
+
+1. **Sync.** Waits up to 3 seconds for a steady spindle speed, then Z sets off at the spindle angle of this start.
+2. **Go in or try again.** If Z is within 0.0005" of the thread, X goes fully in. If not, X backs out while Z slows down, and the same cut starts again. After 5 tries the operation ends.
+3. **Keep cutting or abort.** This is checked from point 2 to the end of the thread. If Z gets more than 0.001" off, X backs out first, with Z still following the spindle. Then Z slows down and the operation ends.
+
+More about these checks:
+
+- Steady means that the speed changes by no more than about 2.5% within a turn. Some lathes never get there, so after 3 seconds Z sets off anyway. Points 2 and 3 still protect the thread.
+- Below 30 RPM points 2 and 3 are not checked, so that the spindle can be turned by hand. If the spindle gets faster than that during a cut, they are checked from then on.
+- Both limits are wider if the encoder or the steps of Z are too coarse for them.
+
+## Before you start
+
+1. Set the pitch, for example `2mm` or `20tpi`. Positive cuts a right-hand thread from right to left. Negative cuts a left-hand thread from left to right.
+2. Move the tool to the start of the thread and press 🖥️`tZ` / ⌨️`Z`. **A straight thread starts at Z 0.**
+3. Set both Z stops. The start stop has to be far enough before Z 0 for Z to get up to speed. The other one is the furthest that Z may go.
+4. Set both X stops: one at the surface of the work, the other at full depth.
+
+**Leave room behind the tool.** Between cuts X backs out past the surface by `Safe retract distance` in the Web UI, 0.5 mm unless changed. In a bore, make sure that the back of the tool doesn't touch the other side.
+
+## Setup
+
+Press 🖥️`bMode` until `THREAD` is shown, or ⌨️`F6`. Then press 🖥️`mPlay` / ⌨️`Enter` to start the setup and to confirm each step:
+
+| Step | What to enter |
+|---|---|
+| Passes | Type a number or use 🖥️`mPlus`/`mMinus` / ⌨️`+`/`-` |
+| Spring passes | The same way. `0` for none. `Spring passes` in the Web UI's `Machine Config` sets the suggested number |
+| External or internal, and starts | 🖥️`m6`/`m7` / ⌨️`Left`/`Right` changes between external and internal. 🖥️`mPlus`/`mMinus` / ⌨️`+`/`-` changes the number of starts |
+| Cone ratio | Only for a [tapered thread](#tapered-threads). Otherwise just confirm |
+| Thread length | Optional, see [below](#thread-length-and-room-for-z). Not asked for tapered threads |
+| `Go?` | Shows the highest spindle speed, and what is short |
+
+Turn on the spindle. When the operation is done, the tool is back at the start stops.
+
+## Passes
+
+The first passes are deeper than the last ones, because the cut gets wider as the tool goes in. With 4 passes, the depths are about 44%, 75%, 94% and 100%.
+
+Spring passes come after those and repeat the full depth, to cut what the tool and the work sprang away.
+
+With several starts, all of them are cut at one depth before X goes deeper.
+
+**Infeed angle.** With `Thread infeed angle` in the Web UI's `Machine Config`, the leading edge of the tool does most of the cutting. Each pass then also moves the tool a little further along Z. The last pass is where it would be without the angle, so the size and position of the thread don't change. Use a little less than half the angle of the tool, such as 29 degrees for a 60 degree tool or 19 for 40 degrees. `0` feeds straight in. Don't change it in the middle of a thread.
+
+## Thread length and room for Z
+
+**With a length**, X starts to back out at the end of the thread, and Z slows down in the gutter before its end stop. This is easier on the lathe. Type the length (`1000` is 1.000 mm or 1.000 inch), or move the tool to the end of the thread.
+
+**Without a length**, the thread goes on to the end stop. Z stops hard there, and only then X backs out.
+
+Z never goes past its stops. If there is too little room:
+
+| What is short | What happens |
+|---|---|
+| Gutter | Z slows down faster than its acceleration setting. It still stops at the stop |
+| Lead-in, a little | X goes fully in before Z sets off. If Z then misses the thread, X may not get out before the work. In that case the operation ends instead of trying again |
+| Lead-in, for this spindle speed | It doesn't cut. It shows `Slow the spindle down` and waits |
+| Lead-in, for any speed | Setup refuses with `Not enough room before the thread` |
+
+The room needed grows with the spindle speed, the pitch and the number of starts. A slower spindle always needs less.
+
+## While it runs
+
+- 🖥️`mPlay` / ⌨️`Enter` skips to the next pass. The starts that are left at this depth are not cut.
+- New stops are used from the next cut on.
+- Pitch and starts can't be changed.
+
+## Stopping
+
+**After pressing Stop, Z keeps moving until X is out.** 🖥️`mStop` / ⌨️`Esc` during a cut backs X out first, with Z still on the thread. Then Z slows down, at the latest at its stop. This saves the thread and the tool.
+
+**To stop both axes at once**, press Stop again. That leaves X where it is, which can be in the work. The manual move buttons also stop both at once.
+
+Don't rely on either in an emergency. Keep a physical switch within reach that cuts the power to the motors.
+
+## Tapered threads
+
+Enter the cone ratio during setup, calculated [as for CONE](../../README.md#cone). After typing it, 🖥️`m6`/`m7` / ⌨️`Left`/`Right` changes its sign:
+
+- **Positive:** an external thread gets thicker towards the chuck, an internal one gets narrower.
+- **Negative:** the other way around, for example for a pipe thread in the middle of a part that is cut off later.
+
+Setting the X stops:
+
+- The one for full depth is the depth at the deepest end of the slope.
+- The one where the operation starts has to be clear of the work at the other end.
+- If the tool gets deeper along the cut, the two have to be further apart than the taper is high. Otherwise `X stops too close` is shown. The tool also needs a groove to stop in at the end.
+
+**Tapered threads work differently from the picture above:**
+
+- They go from one Z stop to the other, not from Z 0, and have no length.
+- X is fully in before Z sets off, and Z stops hard at the end.
+- Nothing checks that Z is on the thread. Leave enough lead-in, and keep the spindle slow enough for Z to follow.
+- Stop stops both axes at once, with X still in the work.
+- The infeed angle isn't used.
+
+## Fitting a thread
+
+`Thread offset` in the Web UI, under `Stops and Axes`, cuts the next threads a little to the side, for example to widen a groove for a looser fit. Positive is towards the spindle, negative away from it. Zero, the stops and the tool don't move. It is saved, so set it back to 0 for the next part.
+
+## Messages
+
+| Message | Meaning |
+|---|---|
+| `Set all stops` | A Z or X stop is missing |
+| `Z 0 is past a Z stop` | The start of the thread has to be between the Z stops |
+| `Thread end must be past Z 0` | The tool, or the length, is on the wrong side of the start |
+| `Thread end is past a Z stop` | The thread is too long for the stops |
+| `Pitch is too large` | Z can't follow a lead this long at any speed |
+| `Not enough room before the thread` | Move the start stop further from Z 0 |
+| `Hard stop at end` | No length was set |
+| `Gutter 0.24, needs 0.59` | Z has to slow down faster than its acceleration setting |
+| `Lead-in 0.80, needs 0.95` | Z gets onto the thread, but after a missed start X can't back out before the work |
+| `Waiting for spindle` | The spindle isn't turning forward yet |
+| `Waiting for a steady speed` | Point 1 in the picture |
+| `Slow the spindle down` | Too fast for the lead-in, or for Z |
+| `Missed the start, trying again` | Point 2. X backed out before the work |
+| `Not on the thread in time` | Point 2, without another try. The operation has ended |
+| `Lost the thread` | Point 3. The operation has ended |
+
+Distances are in mm or inches. `Gutter` and `Lead-in` are for the speed the spindle turns at, and take turns if both are short.
