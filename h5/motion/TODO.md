@@ -40,7 +40,10 @@ without this branch and with the hardware when both are merged. Keep it that way
       the four pulse counters to count its real steps. The spindle, Z, X and the Z handwheel use
       all four
 
-Change the functions in `axis-motion` first, so that the stock version has them too.
+These belong in `axis-motion`, not here, so that the modes don't depend on this branch. That goes
+for the queue of moves too: taking moves, how fast to go from one into the next, and always
+keeping room to stop by the end of the last one. The stock version has to run it as well. This
+branch only makes the steps for it, without a gap between moves.
 
 ## Then remove
 
