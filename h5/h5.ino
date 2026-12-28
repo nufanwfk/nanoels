@@ -171,6 +171,8 @@ const int PCNT_CLEAR = 30000; // Limit where we reset hardware pulse counter val
 const long DUPR_MAX = 254000; // No more than 1 inch pitch
 const int32_t STARTS_MAX = 124; // No more than 124-start thread
 const long PASSES_MAX = 999; // No more turn or face passes than this
+const long DEFAULT_SPRING_PASSES = 0; // Extra passes at full depth that setup suggests in TURN, FACE and THREAD
+long SPRING_PASSES = DEFAULT_SPRING_PASSES;
 const long DEFAULT_SAFE_DISTANCE_DU = 5000; // Step back 0.5mm from the material when moving between cuts in automated modes
 long SAFE_DISTANCE_DU = DEFAULT_SAFE_DISTANCE_DU;
 const long DEFAULT_SLOT_LEFT_REDUCTION_DU = 0; // Shorten each slotting pass by this Z distance to leave chip room in blind slots
@@ -429,6 +431,7 @@ const int KEYBOARD_BINDING_COUNT = sizeof(keyboardBindings) / sizeof(keyboardBin
 #define CFG_STEP_TIME_MS "stepMs"
 #define CFG_DELAY_BETWEEN_STEPS_MS "stepDelay"
 #define CFG_ENABLE_CONTINUOUS_MOVE "contStep"
+#define CFG_SPRING_PASSES "springPass"
 #define CFG_SAFE_DISTANCE_DU "safeDistDu"
 #define CFG_SLOT_LEFT_REDUCTION_DU "slotLeftDu"
 #define CFG_ACTIVE_Y "yActive"
@@ -1865,6 +1868,7 @@ const char indexhtml[] PROGMEM = R"rawliteral(
       {
         title: 'Automated modes',
         fields: [
+          { key: 'springPasses', label: 'Spring passes', min: 0, max: 999, step: 1, help: 'Extra passes at full depth after the normal ones. Setup of TURN, FACE and threads asks for the number and suggests this one.' },
           { key: 'safeDistanceDu', label: 'Safe retract distance', unit: 'mm', min: 0, max: 1000, step: 0.0001, firmwareScale: 10000, help: 'Distance the auxiliary axis backs away from the material between automated passes. Set to 0 to disable the extra retract.' },
           { key: 'slotLeftReductionDu', label: 'Slot left reduction', unit: 'mm/pass', min: 0, max: 1000, step: 0.0001, firmwareScale: 10000, help: 'Shortens each successive slotting left cut by this Z distance for blind slots. Set to 0 for full-length passes.' }
         ]
@@ -3987,6 +3991,8 @@ bool nextConeRatioFlag = false; // whether nextConeRatio requires attention
 
 int turnPasses = 3; // In turn mode, how many turn passes to make
 int savedTurnPasses = 0; // value of turnPasses saved in Preferences
+int springPasses = 0; // More passes at full depth, for what the tool and the work sprang away
+bool springAsked = false; // Setup has the number of passes and now asks for the spring passes
 
 long setupIndex = 0; // Index of automation setup step
 bool auxForward = true; // True for external, false for internal thread
@@ -4171,6 +4177,7 @@ void setMachineConfigDefaults() {
   STEP_TIME_MS = DEFAULT_STEP_TIME_MS;
   DELAY_BETWEEN_STEPS_MS = DEFAULT_DELAY_BETWEEN_STEPS_MS;
   ENABLE_CONTINUOUS_MOVE = DEFAULT_ENABLE_CONTINUOUS_MOVE;
+  SPRING_PASSES = DEFAULT_SPRING_PASSES;
   SAFE_DISTANCE_DU = DEFAULT_SAFE_DISTANCE_DU;
   SLOT_LEFT_REDUCTION_DU = DEFAULT_SLOT_LEFT_REDUCTION_DU;
   ACTIVE_Y = DEFAULT_ACTIVE_Y;
@@ -4234,6 +4241,7 @@ void normalizeMachineConfig() {
   BACKLASH_DU_X = clampLongValue(BACKLASH_DU_X, 0, 10000000);
   STEP_TIME_MS = clampLongValue(STEP_TIME_MS, 1, 10000);
   DELAY_BETWEEN_STEPS_MS = clampLongValue(DELAY_BETWEEN_STEPS_MS, 0, 10000);
+  SPRING_PASSES = clampLongValue(SPRING_PASSES, 0, PASSES_MAX);
   SAFE_DISTANCE_DU = clampLongValue(SAFE_DISTANCE_DU, 0, 10000000);
   MOTOR_STEPS_Y = clampLongValue(MOTOR_STEPS_Y, 1, 1000000);
   SCREW_Y_DU = clampLongValue(SCREW_Y_DU, 1, 10000000);
@@ -4294,6 +4302,7 @@ void loadMachineConfig() {
   STEP_TIME_MS = cfg.getLong(CFG_STEP_TIME_MS, STEP_TIME_MS);
   DELAY_BETWEEN_STEPS_MS = cfg.getLong(CFG_DELAY_BETWEEN_STEPS_MS, DELAY_BETWEEN_STEPS_MS);
   ENABLE_CONTINUOUS_MOVE = cfg.getBool(CFG_ENABLE_CONTINUOUS_MOVE, ENABLE_CONTINUOUS_MOVE);
+  SPRING_PASSES = cfg.getLong(CFG_SPRING_PASSES, SPRING_PASSES);
   SAFE_DISTANCE_DU = cfg.getLong(CFG_SAFE_DISTANCE_DU, SAFE_DISTANCE_DU);
   SLOT_LEFT_REDUCTION_DU = cfg.getLong(CFG_SLOT_LEFT_REDUCTION_DU, SLOT_LEFT_REDUCTION_DU);
   ACTIVE_Y = cfg.getBool(CFG_ACTIVE_Y, ACTIVE_Y);
@@ -4364,6 +4373,7 @@ void saveMachineConfig() {
   cfg.putLong(CFG_STEP_TIME_MS, STEP_TIME_MS);
   cfg.putLong(CFG_DELAY_BETWEEN_STEPS_MS, DELAY_BETWEEN_STEPS_MS);
   cfg.putBool(CFG_ENABLE_CONTINUOUS_MOVE, ENABLE_CONTINUOUS_MOVE);
+  cfg.putLong(CFG_SPRING_PASSES, SPRING_PASSES);
   cfg.putLong(CFG_SAFE_DISTANCE_DU, SAFE_DISTANCE_DU);
   cfg.putLong(CFG_SLOT_LEFT_REDUCTION_DU, SLOT_LEFT_REDUCTION_DU);
   cfg.putBool(CFG_ACTIVE_Y, ACTIVE_Y);
@@ -4553,6 +4563,7 @@ bool readMachineConfigFromRequest(String* error) {
     readLongConfigArg("stepTimeMs", &STEP_TIME_MS, 1, 10000, error) &&
     readLongConfigArg("delayBetweenStepsMs", &DELAY_BETWEEN_STEPS_MS, 0, 10000, error) &&
     readBoolConfigArg("enableContinuousMove", &ENABLE_CONTINUOUS_MOVE, error) &&
+    readLongConfigArg("springPasses", &SPRING_PASSES, 0, PASSES_MAX, error) &&
     readLongConfigArg("safeDistanceDu", &SAFE_DISTANCE_DU, 0, 10000000, error) &&
     readLongConfigArg("slotLeftReductionDu", &SLOT_LEFT_REDUCTION_DU, 0, 10000000, error) &&
     readBoolConfigArg("activeY", &ACTIVE_Y, error) &&
@@ -4976,6 +4987,7 @@ String getMachineConfigResponse() {
   appendConfigLine(&response, "stepTimeMs", STEP_TIME_MS);
   appendConfigLine(&response, "delayBetweenStepsMs", DELAY_BETWEEN_STEPS_MS);
   appendConfigLine(&response, "enableContinuousMove", ENABLE_CONTINUOUS_MOVE);
+  appendConfigLine(&response, "springPasses", SPRING_PASSES);
   appendConfigLine(&response, "safeDistanceDu", SAFE_DISTANCE_DU);
   appendConfigLine(&response, "slotLeftReductionDu", SLOT_LEFT_REDUCTION_DU);
   appendConfigLine(&response, "activeY", ACTIVE_Y);
@@ -6365,6 +6377,27 @@ unsigned long getDisplayUpdateIntervalMs() {
   return webUiIsConnected() ? NEXTION_WEB_UPDATE_INTERVAL_MS : NEXTION_UPDATE_INTERVAL_MS;
 }
 
+bool modeHasSpringPasses() {
+  return mode == MODE_TURN || mode == MODE_FACE || mode == MODE_THREAD;
+}
+
+long getAllPasses() {
+  return turnPasses + (modeHasSpringPasses() ? springPasses : 0);
+}
+
+bool asksSpringPasses() {
+  return !isOn && springAsked && setupIndex == 1 && modeHasSpringPasses();
+}
+
+void askSpringPasses() {
+  springAsked = true;
+  springPasses = SPRING_PASSES;
+}
+
+String printPassPrompt(long passes) {
+  return String(passes) + (asksSpringPasses() ? " spring" : "") + (passes == 1 ? " pass?" : " passes?");
+}
+
 String buildDisplayMessage(int rpm, long numpadResult, bool spindleStopped, int pitchStatusDirection) {
   String result = "";
   if (mode != MODE_JOYSTICK && pitchStatusDirection > 0) {
@@ -6393,13 +6426,9 @@ String buildDisplayMessage(int rpm, long numpadResult, bool spindleStopped, int 
       result = needZStops() ? "Set all stops" : "Set X stops";
     } else if (numpadResult != 0 && setupIndex == 1) {
       long passes = min(PASSES_MAX, numpadResult);
-      result = String(passes);
-      if (passes == 1) result += " pass?";
-      else result += " passes?";
+      result = printPassPrompt(passes);
     } else if (!isOn && setupIndex == 1) {
-      result = String(turnPasses);
-      if (turnPasses == 1) result += " pass?";
-      else result += " passes?";
+      result = printPassPrompt(!asksSpringPasses() ? turnPasses : inNumpad ? 0 : springPasses);
     } else if (!isOn && setupIndex == 2) {
       if (mode == MODE_FACE) {
         result = auxForward ? "Right to left?" : "Left to right?";
@@ -6428,7 +6457,7 @@ String buildDisplayMessage(int rpm, long numpadResult, bool spindleStopped, int 
     } else if (mode == MODE_SLOT && isOn && dupr == 0 && !inNumpad) {
       result = "Set pitch";
     } else if (isOn && numpadResult == 0) {
-      result = "Pass " + String(opIndex) + " of " + String(max(opIndex, long(turnPasses * starts)));
+      result = "Pass " + String(opIndex) + " of " + String(max(opIndex, long(getAllPasses() * starts)));
     }
   } else if (mode == MODE_CONE) {
     if (numpadResult != 0 && setupIndex == 1) result = "Use ratio " + String(numpadToConeRatio(), 5) + "?";
@@ -6620,7 +6649,7 @@ void updateDisplay() {
   bool spindleStopped = micros() > spindleEncTime + 100000;
   int pitchStatusDirection = getJoystickPitchStatusDirection();
   long newHashLine3 = z.pos + (showAngle ? spindlePos : -1) + (showTacho ? rpm : -2) + measure + (numpadResult > 0 ? numpadResult : -1) + mode * 5 + dupr +
-      (mode == MODE_CONE ? round(coneRatio * 10000) : 0) + turnPasses + opIndex + setupIndex + gcodeProgramIndex + gcodeProgramCount + spindleStopped * 3 + (isOn ? 139 : -117) + (inNumpad ? 10 : 0) + (auxForward ? 17 : -31) +
+      (mode == MODE_CONE ? round(coneRatio * 10000) : 0) + turnPasses + springPasses * 1009 + springAsked * 311 + opIndex + setupIndex + gcodeProgramIndex + gcodeProgramCount + spindleStopped * 3 + (isOn ? 139 : -117) + (inNumpad ? 10 : 0) + (auxForward ? 17 : -31) +
       (z.leftStop == LONG_MAX ? 123 : z.leftStop) + (z.rightStop == LONG_MIN ? 1234 : z.rightStop) +
       (x.leftStop == LONG_MAX ? 1235 : x.leftStop) + (x.rightStop == LONG_MIN ? 123456 : x.rightStop) + gcodeCommandHash +
       (mode == MODE_Y ? y.pos + y.originPos + (y.leftStop == LONG_MAX ? 123 : y.leftStop) + (y.rightStop == LONG_MIN ? 1234 : y.rightStop) + y.disabled : 0) +
@@ -8323,6 +8352,8 @@ void buttonPlusMinusPress(bool plus) {
     } else if (plus && starts < STARTS_MAX) {
       setStarts(starts + 1);
     }
+  } else if (asksSpringPasses() && !inNumpad) {
+    springPasses = constrain(springPasses + (plus ? 1 : -1), 0, int(PASSES_MAX));
   } else if (isPassMode() && setupIndex == 1 && getNumpadResult() == 0) {
     if (minus && turnPasses > 1) {
       setTurnPasses(turnPasses - 1);
@@ -8341,7 +8372,10 @@ void buttonOnOffPress(bool on) {
     beep();
   } else if (!isOn && on && mode == MODE_GCODE && gcodeProgramIndex >= gcodeProgramCount && setupIndex == 1) {
     beep();
+  } else if (!isOn && on && setupIndex == 1 && modeHasSpringPasses() && !springAsked) {
+    askSpringPasses();
   } else if (!isOn && on && setupIndex < getLastSetupIndex()) {
+    springAsked = false;
     if (mode == MODE_THREAD && setupIndex == 3) setConeRatio(0);
     // Move to the next setup step.
     setupIndex++;
@@ -8557,9 +8591,14 @@ bool processNumpadResult(int keyCode) {
   resetNumpad();
   // Ignore numpad input unless confirmed with ON.
   if (keyCode == B_ON) {
-    if (isPassMode() && setupIndex == 1) {
-      setTurnPasses(int(min(PASSES_MAX, numpadResult)));
+    if (asksSpringPasses()) {
+      springPasses = min(PASSES_MAX, numpadResult);
+      springAsked = false;
       setupIndex++;
+    } else if (isPassMode() && setupIndex == 1) {
+      setTurnPasses(int(min(PASSES_MAX, numpadResult)));
+      if (modeHasSpringPasses()) askSpringPasses();
+      else setupIndex++;
     } else if (mode == MODE_THREAD && setupIndex == 3) {
       setConeRatio(newConeRatio);
       setupIndex++;
@@ -9227,12 +9266,13 @@ void modeTurn(Axis* main, Axis* aux) {
       opIndex = 1;
       opSubIndex = 0;
     }
-  } else if (opIndex <= turnPasses * starts) {
-    if (opIndexAdvanceFlag && (opIndex + starts) < turnPasses * starts) {
+  } else if (opIndex <= getAllPasses() * starts) {
+    if (opIndexAdvanceFlag && (opIndex + starts) < getAllPasses() * starts) {
       opIndexAdvanceFlag = false;
       opIndex += starts;
     }
-    float fraction = (turnPasses - ceil(opIndex / float(starts))) / turnPasses;
+    // Spring passes are at full depth.
+    float fraction = max(0.0f, float(turnPasses - ceil(opIndex / float(starts))) / turnPasses);
     if (mode == MODE_THREAD) fraction = fraction * fraction; // make initial passed larger, final passes smaller
     long auxPos = auxEndStop - (auxEndStop - auxStartStop) * fraction;
     // Bringing X to starting position.
