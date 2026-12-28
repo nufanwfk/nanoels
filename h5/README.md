@@ -380,6 +380,8 @@ When `off`, use numpad buttons 🖥️`bD0`-`bD9` / ⌨️`1`-`0` to enter a cus
 
 For a fixed-distance move, the controller uses the same axis acceleration setting to speed up and slow down. It recalculates the braking point from the commanded step rate and remaining motor steps, including backlash travel. It reserves the last two steps for the starting speed or a lower speed limit.
 
+**Check the acceleration of each axis when coming from firmware without this change.** Rounding made the axes speed up more slowly than the setting before, by up to a fifth or more at high speeds, and stop getting faster above a speed of about the same number as the acceleration. Now they do what is set. If a motor loses steps or stalls, lower `Acceleration` or `Manual speed` in the `Machine Config`.
+
 During spindle-synchronized cutting, the target follows the encoder. The controller stops sending pulses at the stop without planning a braking ramp into it.
 
 ### Soft limits / automatic stops
