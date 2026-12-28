@@ -263,6 +263,7 @@ double threadRunOut(double feed) {
 // How fast to slow down between the thread and the stop, with 10% in hand for the speed.
 // 0 is the acceleration setting. INFINITY keeps up with the thread to the stop.
 double threadEndBraking(double feed, double room) {
+  if (room <= 0) return INFINITY; // The thread goes up to the stop.
   double start = z.speedStart;
   feed *= 1.1;
   if (feed <= start) return 0; // Can stop at once.
@@ -511,8 +512,6 @@ bool launchThreadCut() {
   d.end = direction * (threadFarStop() - d.launch);
   d.cutStart = max(0L, direction * (threadCutBegin() - d.launch));
   d.cutEnd = min(d.end, direction * (threadCutFinish() - d.launch));
-  // Up to the end stop, Z may count as slowing down for the last step instead of following.
-  if (!d.hasLength) d.cutEnd -= 2;
   // It has to be on the thread where that starts. By hand too.
   if (feed > z.speedManualMove || threadRunUp(1.1 * feed) > d.cutStart) {
     setThreadNote("Slow the spindle down");
