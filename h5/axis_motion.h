@@ -55,7 +55,12 @@ struct AxisMotion {
   long reached; // Furthest target so far, in steps from start.
   double error;
   double endBraking; // 0 for the acceleration setting.
+  // The speed that it really moves at, while following.
+  long speedPos;
+  unsigned long speedUs;
+  double speed; // Negative until it is known.
 };
+const unsigned long AXIS_SPEED_US = 4000; // Measured over this time.
 AxisMotion axisMotions[3];
 
 AxisMotion* axisMotion(const Axis* a) {
@@ -73,11 +78,23 @@ void cancelAxisMotion(Axis* a) {
   if (axisMotion(a)->request != AXIS_NONE) finishAxisMotion(a);
 }
 
-// moveAxis() keeps its own speed, which can run above the spindle's pace.
+void measureAxisSpeed(Axis* a) {
+  AxisMotion* m = axisMotion(a);
+  unsigned long us = micros() - m->speedUs;
+  if (us < AXIS_SPEED_US) return;
+  m->speed = labs(a->pos - m->speedPos) * 1000000.0 / us;
+  m->speedPos = a->pos;
+  m->speedUs += us;
+}
+
+// moveAxis() keeps its own speed. While following, that is only a limit, which can be far
+// above how fast the axis moves. While it catches up, the axis does move that fast.
 long axisSpeedNow(const Axis* a) {
   const AxisMotion* m = axisMotion(a);
-  if (m->request != AXIS_FOLLOW || abs(a->pendingPos) > 1 || spindleEncTimeDiffBulk == 0) return long(a->speed);
-  return min(long(a->speed), long(m->line.stepsPerCount * RPM_BULK * 1000000.0 / spindleEncTimeDiffBulk));
+  if (m->request != AXIS_FOLLOW || m->speed < 0) return long(a->speed);
+  // It can be a step off, and have sped up since.
+  double most = m->speed + 1000000.0 / AXIS_SPEED_US + a->acceleration * 2 * (AXIS_SPEED_US / 1000000.0);
+  return min(long(a->speed), long(most));
 }
 
 double axisBraking(const Axis* a) {
@@ -131,6 +148,9 @@ bool axisFollow(Axis* a, long end, const SpindleLine& line) {
   m->reached = 0;
   m->error = 0;
   m->endBraking = line.endBraking;
+  m->speedPos = a->pos;
+  m->speedUs = micros();
+  m->speed = -1;
   m->request = AXIS_FOLLOW;
   return true;
 }
@@ -170,6 +190,7 @@ void serviceAxisMotion(Axis* a) {
   AxisMotion* m = axisMotion(a);
   if (m->request == AXIS_NONE) return;
   if (m->request == AXIS_FOLLOW) {
+    measureAxisSpeed(a);
     int angle = spindleModulo(spindlePosGlobal);
     int delta = angle - m->angle;
     if (delta > ENCODER_STEPS_INT / 2) delta -= ENCODER_STEPS_INT;
