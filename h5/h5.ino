@@ -173,6 +173,9 @@ const int32_t STARTS_MAX = 124; // No more than 124-start thread
 const long PASSES_MAX = 999; // No more turn or face passes than this
 const long DEFAULT_SAFE_DISTANCE_DU = 5000; // Step back 0.5mm from the material when moving between cuts in automated modes
 long SAFE_DISTANCE_DU = DEFAULT_SAFE_DISTANCE_DU;
+const long DEFAULT_THREAD_INFEED_ANGLE = 0; // Tenths of a degree from straight in. Threads then cut mostly with the leading edge
+long THREAD_INFEED_ANGLE = DEFAULT_THREAD_INFEED_ANGLE;
+const long THREAD_INFEED_ANGLE_MAX = 450;
 const long DEFAULT_SLOT_LEFT_REDUCTION_DU = 0; // Shorten each slotting pass by this Z distance to leave chip room in blind slots
 long SLOT_LEFT_REDUCTION_DU = DEFAULT_SLOT_LEFT_REDUCTION_DU;
 const long SAVE_DELAY_US = 5000000; // Wait 5s after last save and last change of saveable data before saving again
@@ -429,6 +432,7 @@ const int KEYBOARD_BINDING_COUNT = sizeof(keyboardBindings) / sizeof(keyboardBin
 #define CFG_STEP_TIME_MS "stepMs"
 #define CFG_DELAY_BETWEEN_STEPS_MS "stepDelay"
 #define CFG_ENABLE_CONTINUOUS_MOVE "contStep"
+#define CFG_THREAD_INFEED_ANGLE "threadInfeed"
 #define CFG_SAFE_DISTANCE_DU "safeDistDu"
 #define CFG_SLOT_LEFT_REDUCTION_DU "slotLeftDu"
 #define CFG_ACTIVE_Y "yActive"
@@ -1865,6 +1869,7 @@ const char indexhtml[] PROGMEM = R"rawliteral(
       {
         title: 'Automated modes',
         fields: [
+          { key: 'threadInfeedAngle', label: 'Thread infeed angle', unit: 'deg', min: 0, max: 45, step: 0.1, firmwareScale: 10, help: 'Moves the tool sideways as a straight thread gets deeper, so that its leading edge does most of the cutting. Use a little less than half the angle of the tool, such as 19 for a 40 degree tool or 29 for 60 degrees. 0 feeds straight in.' },
           { key: 'safeDistanceDu', label: 'Safe retract distance', unit: 'mm', min: 0, max: 1000, step: 0.0001, firmwareScale: 10000, help: 'Distance the auxiliary axis backs away from the material between automated passes. Set to 0 to disable the extra retract.' },
           { key: 'slotLeftReductionDu', label: 'Slot left reduction', unit: 'mm/pass', min: 0, max: 1000, step: 0.0001, firmwareScale: 10000, help: 'Shortens each successive slotting left cut by this Z distance for blind slots. Set to 0 for full-length passes.' }
         ]
@@ -4171,6 +4176,7 @@ void setMachineConfigDefaults() {
   STEP_TIME_MS = DEFAULT_STEP_TIME_MS;
   DELAY_BETWEEN_STEPS_MS = DEFAULT_DELAY_BETWEEN_STEPS_MS;
   ENABLE_CONTINUOUS_MOVE = DEFAULT_ENABLE_CONTINUOUS_MOVE;
+  THREAD_INFEED_ANGLE = DEFAULT_THREAD_INFEED_ANGLE;
   SAFE_DISTANCE_DU = DEFAULT_SAFE_DISTANCE_DU;
   SLOT_LEFT_REDUCTION_DU = DEFAULT_SLOT_LEFT_REDUCTION_DU;
   ACTIVE_Y = DEFAULT_ACTIVE_Y;
@@ -4234,6 +4240,7 @@ void normalizeMachineConfig() {
   BACKLASH_DU_X = clampLongValue(BACKLASH_DU_X, 0, 10000000);
   STEP_TIME_MS = clampLongValue(STEP_TIME_MS, 1, 10000);
   DELAY_BETWEEN_STEPS_MS = clampLongValue(DELAY_BETWEEN_STEPS_MS, 0, 10000);
+  THREAD_INFEED_ANGLE = clampLongValue(THREAD_INFEED_ANGLE, 0, THREAD_INFEED_ANGLE_MAX);
   SAFE_DISTANCE_DU = clampLongValue(SAFE_DISTANCE_DU, 0, 10000000);
   MOTOR_STEPS_Y = clampLongValue(MOTOR_STEPS_Y, 1, 1000000);
   SCREW_Y_DU = clampLongValue(SCREW_Y_DU, 1, 10000000);
@@ -4294,6 +4301,7 @@ void loadMachineConfig() {
   STEP_TIME_MS = cfg.getLong(CFG_STEP_TIME_MS, STEP_TIME_MS);
   DELAY_BETWEEN_STEPS_MS = cfg.getLong(CFG_DELAY_BETWEEN_STEPS_MS, DELAY_BETWEEN_STEPS_MS);
   ENABLE_CONTINUOUS_MOVE = cfg.getBool(CFG_ENABLE_CONTINUOUS_MOVE, ENABLE_CONTINUOUS_MOVE);
+  THREAD_INFEED_ANGLE = cfg.getLong(CFG_THREAD_INFEED_ANGLE, THREAD_INFEED_ANGLE);
   SAFE_DISTANCE_DU = cfg.getLong(CFG_SAFE_DISTANCE_DU, SAFE_DISTANCE_DU);
   SLOT_LEFT_REDUCTION_DU = cfg.getLong(CFG_SLOT_LEFT_REDUCTION_DU, SLOT_LEFT_REDUCTION_DU);
   ACTIVE_Y = cfg.getBool(CFG_ACTIVE_Y, ACTIVE_Y);
@@ -4364,6 +4372,7 @@ void saveMachineConfig() {
   cfg.putLong(CFG_STEP_TIME_MS, STEP_TIME_MS);
   cfg.putLong(CFG_DELAY_BETWEEN_STEPS_MS, DELAY_BETWEEN_STEPS_MS);
   cfg.putBool(CFG_ENABLE_CONTINUOUS_MOVE, ENABLE_CONTINUOUS_MOVE);
+  cfg.putLong(CFG_THREAD_INFEED_ANGLE, THREAD_INFEED_ANGLE);
   cfg.putLong(CFG_SAFE_DISTANCE_DU, SAFE_DISTANCE_DU);
   cfg.putLong(CFG_SLOT_LEFT_REDUCTION_DU, SLOT_LEFT_REDUCTION_DU);
   cfg.putBool(CFG_ACTIVE_Y, ACTIVE_Y);
@@ -4553,6 +4562,7 @@ bool readMachineConfigFromRequest(String* error) {
     readLongConfigArg("stepTimeMs", &STEP_TIME_MS, 1, 10000, error) &&
     readLongConfigArg("delayBetweenStepsMs", &DELAY_BETWEEN_STEPS_MS, 0, 10000, error) &&
     readBoolConfigArg("enableContinuousMove", &ENABLE_CONTINUOUS_MOVE, error) &&
+    readLongConfigArg("threadInfeedAngle", &THREAD_INFEED_ANGLE, 0, THREAD_INFEED_ANGLE_MAX, error) &&
     readLongConfigArg("safeDistanceDu", &SAFE_DISTANCE_DU, 0, 10000000, error) &&
     readLongConfigArg("slotLeftReductionDu", &SLOT_LEFT_REDUCTION_DU, 0, 10000000, error) &&
     readBoolConfigArg("activeY", &ACTIVE_Y, error) &&
@@ -4976,6 +4986,7 @@ String getMachineConfigResponse() {
   appendConfigLine(&response, "stepTimeMs", STEP_TIME_MS);
   appendConfigLine(&response, "delayBetweenStepsMs", DELAY_BETWEEN_STEPS_MS);
   appendConfigLine(&response, "enableContinuousMove", ENABLE_CONTINUOUS_MOVE);
+  appendConfigLine(&response, "threadInfeedAngle", THREAD_INFEED_ANGLE);
   appendConfigLine(&response, "safeDistanceDu", SAFE_DISTANCE_DU);
   appendConfigLine(&response, "slotLeftReductionDu", SLOT_LEFT_REDUCTION_DU);
   appendConfigLine(&response, "activeY", ACTIVE_Y);

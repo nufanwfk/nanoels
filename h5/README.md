@@ -523,7 +523,9 @@ Both are in mm or inches, for the speed the spindle turns at. If both are short 
 
 Z never goes past its stops. Set the X start stop at the surface of the work: between cuts X backs out past it by `Safe retract distance` in the settings, 0.5 mm unless changed. In a bore, make sure that the back of the tool has room for that. If Z isn't on the thread after its run-up, X backs out and it starts the same cut again, up to 5 times. If the tool may already have touched the thread, or Z loses it during the cut, X backs out and the operation ends. Below 30 RPM this isn't checked, so the spindle can be turned by hand. If the spindle gets faster than that during a cut, it is checked from then on. If the tool isn't at the thread yet, the cut starts again. New stops are used from the next cut on. Pitch and starts can't be changed while it runs.
 
-Tapered threads still work the way they did before, without a length and these checks.
+`Thread infeed angle` in the settings makes the leading edge of the tool do most of the cutting, in straight threads. Each pass then also moves the tool a little further along Z. The last pass is where it would be without the angle, so the size and position of the thread don't change. Use a little less than half the angle of the tool, such as 19 degrees for a 40 degree tool or 29 for 60 degrees. 0 feeds straight in. Don't change it in the middle of a thread.
+
+Tapered threads still work the way they did before, without a length, these checks and the infeed angle.
 
 You can skip to the next pass using 🖥️`mPlay` / ⌨️`Enter` while the operation is running.
 

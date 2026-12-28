@@ -14,6 +14,9 @@
 // It doesn't cut a thread that would be off pitch: the lead-in must be enough for Z to get up
 // to speed and onto the thread. If it isn't, the spindle has to be slower.
 //
+// With an infeed angle, the leading edge of the tool does most of the cutting, see
+// threadInfeedShift().
+//
 // A cut starts when the spindle speed has been steady for a turn. If the speed changes on
 // the way so that Z can't get onto the thread in time, X backs out while it can still be
 // clear before the work, and the cut starts again.
@@ -444,6 +447,16 @@ long threadPassDepth() {
   return threadCut.xFull - lround((threadCut.xFull - threadCut.xStart) * left * left);
 }
 
+// How far this pass stays behind the full depth groove, in Z steps. The tool then moves
+// along the back side of the groove as it gets deeper, and cuts with the edge that leads.
+// It leads the other way for the other hand. The push on the tool is always against the
+// travel, which keeps the backlash taken up. 0 at full depth, so that the angle doesn't
+// change where the thread ends up.
+double threadInfeedShift() {
+  double left = labs(threadCut.xFull - threadCut.depth) * double(x.screwPitch) / x.motorSteps;
+  return left * tan(THREAD_INFEED_ANGLE / 10.0 * PI / 180) * z.motorSteps / z.screwPitch;
+}
+
 long threadLaunchX() {
   if (threadCut.xFirst) return threadCut.depth;
   return threadCut.xClear + lround((threadCut.depth - threadCut.xClear) * THREAD_LAUNCH_DEPTH);
@@ -519,6 +532,7 @@ bool launchThreadCut() {
   // lands in the same groove. One hand mirrors the other. Starts are spaced from the
   // first one, without adding up rounding.
   double angle = direction * d.launch / perCount + double((opIndex - 1) % starts) * ENCODER_STEPS_INT / starts;
+  angle += threadInfeedShift() / perCount;
   // The thread gains this much on Z while Z speeds up, so set off that much sooner.
   double gain = max(0.0, feed - z.speedStart);
   double behind = gain * gain / (2 * THREAD_USABLE_ACCELERATION * z.acceleration);
