@@ -3,7 +3,9 @@
 //
 // Call them from loop(), like the modes do. A request keeps running until it is
 // done, so ask once and then watch the report. All positions are Axis::pos steps.
-// Following needs the spindle turning forward. It waits for that if it has to.
+// Following starts with the spindle turning forward. It waits for that if it has to. If the
+// spindle then turns backwards, the axis goes back the same way, as far as where it started.
+// There it waits, and leaves again when the spindle is back at that angle.
 //
 // Stops are up to the mode: a request must already end within them. Turning the
 // operation off or zeroing an axis drops its request.
@@ -52,7 +54,8 @@ struct AxisMotion {
   SpindleLine line;
   int angle;    // Last spindle angle seen.
   long counts;  // Encoder counts since the start angle, negative before it.
-  long reached; // Furthest target so far, in steps from start.
+  long countsAvg; // The same without the jitter of the encoder when it turns around.
+  long reached; // Last target, in steps from start.
   double error;
   double endBraking; // 0 for the acceleration setting.
   // The speed that it really moves at, while following.
@@ -145,6 +148,7 @@ bool axisFollow(Axis* a, long end, const SpindleLine& line) {
   m->angle = spindleModulo(spindlePosGlobal);
   m->counts = -spindleModulo(line.startAngle - m->angle);
   if (m->counts == 0) m->counts = -ENCODER_STEPS_INT; // This pass may be partly over, take the next one.
+  m->countsAvg = m->counts;
   m->reached = 0;
   m->error = 0;
   m->endBraking = line.endBraking;
@@ -157,12 +161,19 @@ bool axisFollow(Axis* a, long end, const SpindleLine& line) {
 
 void axisSlowToStop(Axis* a) {
   AxisMotion* m = axisMotion(a);
-  if (m->request == AXIS_FOLLOW && m->counts < 0) {
-    finishAxisMotion(a); // Hasn't started.
+  if (m->request == AXIS_FOLLOW && m->countsAvg < 0 && a->pendingPos == 0) {
+    finishAxisMotion(a); // Hasn't started, or is back at the start.
     return;
   }
   if (m->request != AXIS_FOLLOW && m->request != AXIS_GO_TO) return;
   long speed = axisSpeedNow(a);
+  if (m->request == AXIS_FOLLOW && a->pendingPos != 0 && (a->pendingPos > 0) != (m->end > m->start)) {
+    // On its way back.
+    long back = labs(a->pos - m->start), steps = min(stepsToStop(a, speed), back);
+    m->endBraking = steps == back ? INFINITY : 0;
+    brakeAxis(a, a->pos + (m->end > m->start ? -steps : steps), speed);
+    return;
+  }
   long left = m->end - a->pos;
   // Only brake harder if the end is too near.
   double endBraking = m->endBraking;
@@ -174,7 +185,7 @@ void axisSlowToStop(Axis* a) {
 
 AxisReport axisReport(const Axis* a) {
   const AxisMotion* m = axisMotion(a);
-  bool following = m->request == AXIS_FOLLOW && m->counts >= 0;
+  bool following = m->request == AXIS_FOLLOW && m->countsAvg >= 0;
   return {m->request != AXIS_NONE, following, a->pos, following ? float(m->error) : 0};
 }
 
@@ -197,20 +208,28 @@ void serviceAxisMotion(Axis* a) {
     if (delta < -ENCODER_STEPS_INT / 2) delta += ENCODER_STEPS_INT;
     m->angle = angle;
     m->counts += delta;
-    if (m->counts >= 0) {
+    if (m->counts > m->countsAvg) m->countsAvg = m->counts;
+    else if (m->counts < m->countsAvg - ENCODER_BACKLASH) m->countsAvg = m->counts + ENCODER_BACKLASH;
+    // Before the start only the angle matters.
+    if (m->countsAvg < -ENCODER_STEPS_INT) {
+      m->counts += ENCODER_STEPS_INT;
+      m->countsAvg += ENCODER_STEPS_INT;
+    }
+    if (m->countsAvg >= 0 || m->reached > 0) {
       int direction = m->end > m->start ? 1 : -1;
-      double travel = m->counts * m->line.stepsPerCount - m->line.behind;
+      double travel = m->countsAvg * m->line.stepsPerCount - m->line.behind;
       m->error = travel - direction * (a->pos - m->start);
-      // Never back up, and never pass the end.
-      long target = min(max(long(floor(pathTravel(m->line, m->counts))), m->reached), labs(m->end - m->start));
-      if (target > m->reached) {
+      // Never pass the start or the end.
+      long target = m->countsAvg <= 0 ? 0 : min(long(floor(pathTravel(m->line, m->countsAvg))), labs(m->end - m->start));
+      bool forward = target >= m->reached;
+      if (target != m->reached) {
         a->speedMax = LONG_MAX; // Keep up with the spindle, as in ordinary threading.
         if (stepToContinuous(a, m->start + direction * target)) m->reached = target;
       }
       long speed = axisSpeedNow(a);
       // Without braking it follows up to the end, where the target stays.
       bool brakes = !isinf(axisBraking(a));
-      if (brakes && m->reached > 0 && labs(m->end - a->pos) <= stepsToStop(a, speed)) brakeAxis(a, m->end, speed);
+      if (brakes && forward && m->reached > 0 && labs(m->end - a->pos) <= stepsToStop(a, speed)) brakeAxis(a, m->end, speed);
     }
   } else if (m->request == AXIS_SLOW) {
     a->speedMax = min(a->speedMax, speedToStopIn(a, labs(m->end - a->pos)));
