@@ -530,6 +530,7 @@ struct CircleBuffer {
 #include <WebSocketsServer.h> // install via Libraries as "WebSockets"
 #include <driver/pulse_cnt.h>
 #include <Preferences.h>
+#include "saved_changes.h"
 #include <PS2KeyAdvanced.h> // install via Libraries as "PS2KeyAdvanced"
 #include <soc/soc.h>
 
@@ -5135,6 +5136,8 @@ void firmwareUploadLog(const String& message) {
   webSocket.loop();
 }
 
+void setIsOnFromTask(bool on);
+
 void handleWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t length) {
   if (type == WStype_CONNECTED) {
     webSocketClientCount = webSocketClientCount + 1;
@@ -5147,7 +5150,8 @@ void handleWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t l
       return;
     }
     for (size_t i = 0; i < length; i++) {
-      writeBuffer(&inBuffer, payload[i]);
+      // Stop even if there is no room for it.
+      if (!writeBuffer(&inBuffer, payload[i]) && payload[i] == '!') setIsOnFromTask(false);
     }
   }
 }
@@ -6648,6 +6652,11 @@ void updateDisplay() {
 }
 
 bool saveIfChanged() {
+  // Saves all changes or none, see saved_changes.h.
+  using Preferences = SavedChanges;
+  // The last save failed. This makes sure that it tries again, with everything from then.
+  if (SavedChanges::failed()) savedAuxForward = !auxForward;
+
   // Should avoid calling Preferences whenever possible to reduce memory wear and avoid ~20ms write delay that blocks interrupts.
   if (dupr == savedDupr && starts == savedStarts && z.pos == z.savedPos && z.originPos == z.savedOriginPos && z.posGlobal == z.savedPosGlobal && z.motorPos == z.savedMotorPos && z.leftStop == z.savedLeftStop && z.rightStop == z.savedRightStop && z.disabled == z.savedDisabled &&
       spindlePos == savedSpindlePos && spindlePosAvg == savedSpindlePosAvg && spindlePosSync == savedSpindlePosSync && savedSpindlePosGlobal == spindlePosGlobal && showAngle == savedShowAngle && showTacho == savedShowTacho && moveStep == savedMoveStep &&
@@ -7671,8 +7680,59 @@ void updateAxisSpeeds(long diffX, long diffZ, long diffY) {
   if (y.speedMax < minStepsPerSecY) y.speedMax = minStepsPerSecY;
 }
 
+// The rest of a saved program doesn't run after it was stopped in the middle.
+void endGcodeProgram() {
+  gcodeProgram = "";
+  gcodeProgramCharIndex = 0;
+}
+
+void writeGcodeStatus() {
+  writeBuffer(&outBuffer, "<");
+  writeBuffer(&outBuffer, isOn ? "Run" : "Idle");
+  writeBuffer(&outBuffer, "|WPos:");
+  float divisor = measure == MEASURE_METRIC ? 10000.0 : 254000.0;
+  writeBuffer(&outBuffer, getAxisPosDu(&x) / divisor, 3);
+  writeBuffer(&outBuffer, ",0.000,");
+  writeBuffer(&outBuffer, getAxisPosDu(&z) / divisor, 3);
+  writeBuffer(&outBuffer, "|FS:");
+  writeBuffer(&outBuffer, round(gcodeFeedDuPerSec * 60 / 10000.0));
+  writeBuffer(&outBuffer, ",");
+  writeBuffer(&outBuffer, String(getApproxRpm()));
+  writeBuffer(&outBuffer, "|Id:");
+  writeBuffer(&outBuffer, "H" + String(HARDWARE_VERSION) + "V" + String(SOFTWARE_VERSION));
+  writeBuffer(&outBuffer, ">"); // no new line to allow client to easily cut out the status response
+}
+
+// Only taskGcode reads commands, and it waits for each move to finish. Call this while it
+// waits, so that stop and status work right away. The other characters stay in the buffer.
+void handleGcodeRealtime() {
+  bool inBrace = false;
+  bool inSemicolon = false;
+  size_t head = inBuffer.head;
+  for (size_t i = inBuffer.tail; i != head; i = (i + 1) % inBuffer.size) {
+    char c = inBuffer.buffer[i];
+    if (inBrace) {
+      inBrace = c != ')';
+    } else if (inSemicolon) {
+      inSemicolon = c >= 32;
+    } else if (c == '(') {
+      inBrace = true;
+    } else if (c == ';') {
+      inSemicolon = true;
+    } else if (c == '!') {
+      inBuffer.buffer[i] = 0; // Ignored when its turn comes.
+      setIsOnFromTask(false);
+      endGcodeProgram();
+    } else if (c == '?') {
+      inBuffer.buffer[i] = 0;
+      writeGcodeStatus();
+    }
+  }
+}
+
 void gcodeWaitEpsilon(int epsilon) {
   while (isOn && (abs(x.pendingPos) > epsilon || abs(z.pendingPos) > epsilon || abs(y.pendingPos) > epsilon || (SPINDLE_PAUSES_GCODE && getApproxRpm() < GCODE_MIN_RPM))) {
+    handleGcodeRealtime();
     taskYIELD();
   }
 }
@@ -7713,13 +7773,18 @@ void G00_01(const String& command) {
   gcodeWaitStop();
 }
 
+// Stops, and doesn't let the next command run.
 bool gcodeError(const String& message, const String& command) {
   setIsOnFromTask(false);
+  endGcodeProgram();
   writeBuffer(&outBuffer, "error: ");
   writeBuffer(&outBuffer, message);
   writeBuffer(&outBuffer, " ");
   writeBuffer(&outBuffer, command);
   writeBuffer(&outBuffer, "\n");
+  // Lines that were already sent are dropped once it is off.
+  unsigned long start = millis();
+  while (isOn && emergencyStop == ESTOP_NONE && millis() - start < 200) taskYIELD();
   return false;
 }
 
@@ -7729,6 +7794,7 @@ long spindleFromPosWithPitch(Axis* a, long pos, long pitchDu) {
 
 bool gcodeWaitForSpindle() {
   while (isOn && getApproxRpm() < GCODE_MIN_RPM) {
+    handleGcodeRealtime();
     taskYIELD();
   }
   return isOn;
@@ -7752,6 +7818,7 @@ long gcodeWaitForThreadPhase(Axis* lead, long pitchDu) {
       return phase;
     }
     lastPhase = phase;
+    handleGcodeRealtime();
     taskYIELD();
   }
   return -1;
@@ -7834,6 +7901,7 @@ bool G32(const String& command) {
     if (ACTIVE_Y) stepToContinuous(&y, round(yDiff * progress));
 
     if (finished) break;
+    handleGcodeRealtime();
     taskYIELD();
   }
 
@@ -7860,10 +7928,7 @@ bool handleGcode(const String& command) {
   } else if (op == 18) {
     /* no-op ZX plane selection */
   } else {
-    writeBuffer(&outBuffer, "error: unsupported command ");
-    writeBuffer(&outBuffer, command);
-    writeBuffer(&outBuffer, "\n");
-    return false;
+    return gcodeError("unsupported command", command);
   }
   return true;
 }
@@ -7873,11 +7938,7 @@ bool handleMcode(const String& command) {
   if (op == 0 || op == 1 || op == 2 || op == 30) {
     setIsOnFromTask(false);
   } else {
-    setIsOnFromTask(false);
-    writeBuffer(&outBuffer, "error: unsupported command ");
-    writeBuffer(&outBuffer, command);
-    writeBuffer(&outBuffer, "\n");
-    return false;
+    return gcodeError("unsupported command", command);
   }
   return true;
 }
@@ -7911,7 +7972,7 @@ bool handleGcodeCommand(String command) {
     case 'F': return true; /* feed already handled above */
     case 'M': return handleMcode(command);
     case 'T': return true; /* ignoring tool changes */
-    default: writeBuffer(&outBuffer, "error: unsupported command "); writeBuffer(&outBuffer, code); writeBuffer(&outBuffer, "\n"); return false;
+    default: return gcodeError("unsupported command", command);
   }
   return false;
 }
@@ -7930,6 +7991,7 @@ void taskGcode(void *param) {
     if (mode == MODE_GCODE && isOn && gcodeProgramCharIndex < gcodeProgram.length()) {
       receivedChar = gcodeProgram.charAt(gcodeProgramCharIndex);
       gcodeProgramCharIndex++;
+      handleGcodeRealtime();
     } else if (bufferAvailable(&inBuffer)) {
       isWebSocket = true;
       receivedChar = shiftBuffer(&inBuffer);
@@ -7960,25 +8022,13 @@ void taskGcode(void *param) {
         // Ignoring comment.
       } else if (receivedChar == '!' /* stop */) {
         setIsOnFromTask(false);
+        endGcodeProgram();
       } else if (receivedChar == '~' /* resume */) {
         setIsOnFromTask(true);
       } else if (receivedChar == '%' /* start/end marker */) {
         resetGcodeState();
       } else if (receivedChar == '?' /* status */) {
-        writeBuffer(&outBuffer, "<");
-        writeBuffer(&outBuffer, isOn ? "Run" : "Idle");
-        writeBuffer(&outBuffer, "|WPos:");
-        float divisor = measure == MEASURE_METRIC ? 10000.0 : 254000.0;
-        writeBuffer(&outBuffer, getAxisPosDu(&x) / divisor, 3);
-        writeBuffer(&outBuffer, ",0.000,");
-        writeBuffer(&outBuffer, getAxisPosDu(&z) / divisor, 3);
-        writeBuffer(&outBuffer, "|FS:");
-        writeBuffer(&outBuffer, round(gcodeFeedDuPerSec * 60 / 10000.0));
-        writeBuffer(&outBuffer, ",");
-        writeBuffer(&outBuffer, String(getApproxRpm()));
-        writeBuffer(&outBuffer, "|Id:");
-        writeBuffer(&outBuffer, "H" + String(HARDWARE_VERSION) + "V" + String(SOFTWARE_VERSION));
-        writeBuffer(&outBuffer, ">"); // no new line to allow client to easily cut out the status response
+        writeGcodeStatus();
       } else if (gcodeInSave && receivedChar == '"' /* end of saved program */) {
         gcodeInSave = false;
         if (gcodeSaveName.length() == 0) {
@@ -9272,7 +9322,7 @@ void modeTurn(Axis* main, Axis* aux) {
 
       stepToContinuous(main, mainTargetPos);
       stepToContinuous(aux, auxTargetPos);
-      if (main->pos == mainEndStop || (coneRatio != 0 && aux->pos == (opDuprSign > 0 ? auxStartStop : auxEndStop))) {
+      if (main->pos == mainEndStop || (mode == MODE_THREAD && coneRatio != 0 && aux->pos == (opDuprSign > 0 ? auxStartStop : auxEndStop))) {
         opSubIndex = 3;
       }
     }
@@ -9728,6 +9778,7 @@ void setup() {
     pref.clear();
     pref.putInt(PREF_VERSION, PREFERENCES_VERSION);
   }
+  finishSavedChanges(pref); // If the power failed while saving.
 
   initAxis(&z, NAME_Z, true, false, MOTOR_STEPS_Z, SCREW_Z_DU, PULSE_PER_REVOLUTION_Z, SPEED_START_Z, SPEED_MANUAL_MOVE_Z, ACCELERATION_Z, INVERT_Z, INVERT_Z_ENABLE, NEEDS_REST_Z, MAX_TRAVEL_MM_Z, BACKLASH_DU_Z, Z_ENA, Z_DIR, Z_STEP, Z_PULSE_A, Z_PULSE_B, PULSE_COUNTER_Z);
   initAxis(&x, NAME_X, true, false, MOTOR_STEPS_X, SCREW_X_DU, PULSE_PER_REVOLUTION_X, SPEED_START_X, SPEED_MANUAL_MOVE_X, ACCELERATION_X, INVERT_X, INVERT_X_ENABLE, NEEDS_REST_X, MAX_TRAVEL_MM_X, BACKLASH_DU_X, X_ENA, X_DIR, X_STEP, X_PULSE_A, X_PULSE_B, PULSE_COUNTER_X);
