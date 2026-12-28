@@ -179,6 +179,9 @@ const long DEFAULT_SPRING_PASSES = 0; // Extra passes at full depth that setup s
 long SPRING_PASSES = DEFAULT_SPRING_PASSES;
 const long DEFAULT_SAFE_DISTANCE_DU = 5000; // Step back 0.5mm from the material when moving between cuts in automated modes
 long SAFE_DISTANCE_DU = DEFAULT_SAFE_DISTANCE_DU;
+const long DEFAULT_THREAD_INFEED_ANGLE = 0; // Tenths of a degree from straight in. Threads then cut mostly with the leading edge
+long THREAD_INFEED_ANGLE = DEFAULT_THREAD_INFEED_ANGLE;
+const long THREAD_INFEED_ANGLE_MAX = 450;
 const long DEFAULT_SLOT_LEFT_REDUCTION_DU = 0; // Shorten each slotting pass by this Z distance to leave chip room in blind slots
 long SLOT_LEFT_REDUCTION_DU = DEFAULT_SLOT_LEFT_REDUCTION_DU;
 const long SAVE_DELAY_US = 5000000; // Wait 5s after last save and last change of saveable data before saving again
@@ -439,6 +442,7 @@ const int KEYBOARD_BINDING_COUNT = sizeof(keyboardBindings) / sizeof(keyboardBin
 #define CFG_DELAY_BETWEEN_STEPS_MS "stepDelay"
 #define CFG_ENABLE_CONTINUOUS_MOVE "contStep"
 #define CFG_SPRING_PASSES "springPass"
+#define CFG_THREAD_INFEED_ANGLE "threadInfeed"
 #define CFG_SAFE_DISTANCE_DU "safeDistDu"
 #define CFG_SLOT_LEFT_REDUCTION_DU "slotLeftDu"
 #define CFG_ACTIVE_Y "yActive"
@@ -1888,6 +1892,7 @@ constexpr char indexhtml[] PROGMEM = R"rawliteral(
         title: 'Automated modes',
         fields: [
           { key: 'springPasses', label: 'Spring passes', min: 0, max: 999, step: 1, help: 'Extra passes at full depth after the normal ones. Setup of TURN, FACE and threads asks for the number and suggests this one.' },
+          { key: 'threadInfeedAngle', label: 'Thread infeed angle', unit: 'deg', min: 0, max: 45, step: 0.1, firmwareScale: 10, help: 'Moves the tool sideways as a straight thread gets deeper, so that its leading edge does most of the cutting. Use a little less than half the angle of the tool, such as 19 for a 40 degree tool or 29 for 60 degrees. 0 feeds straight in.' },
           { key: 'safeDistanceDu', label: 'Safe retract distance', unit: 'mm', min: 0, max: 1000, step: 0.0001, firmwareScale: 10000, help: 'Distance the auxiliary axis backs away from the material between automated passes. Set to 0 to disable the extra retract.' },
           { key: 'slotLeftReductionDu', label: 'Slot left reduction', unit: 'mm/pass', min: 0, max: 1000, step: 0.0001, firmwareScale: 10000, help: 'Shortens each successive slotting left cut by this Z distance for blind slots. Set to 0 for full-length passes.' }
         ]
@@ -3785,6 +3790,7 @@ void updateAsyncTimerSettings();
 
 bool inNumpad = false;
 int numpadDigits[20];
+bool numpadNegative = false; // Left and right change the sign of a cone ratio while it is typed
 int numpadIndex = 0;
 
 bool isOn = false;
@@ -4229,6 +4235,7 @@ void setMachineConfigDefaults() {
   DELAY_BETWEEN_STEPS_MS = DEFAULT_DELAY_BETWEEN_STEPS_MS;
   ENABLE_CONTINUOUS_MOVE = DEFAULT_ENABLE_CONTINUOUS_MOVE;
   SPRING_PASSES = DEFAULT_SPRING_PASSES;
+  THREAD_INFEED_ANGLE = DEFAULT_THREAD_INFEED_ANGLE;
   SAFE_DISTANCE_DU = DEFAULT_SAFE_DISTANCE_DU;
   SLOT_LEFT_REDUCTION_DU = DEFAULT_SLOT_LEFT_REDUCTION_DU;
   ACTIVE_Y = DEFAULT_ACTIVE_Y;
@@ -4294,6 +4301,7 @@ void normalizeMachineConfig() {
   STEP_TIME_MS = clampLongValue(STEP_TIME_MS, 1, 10000);
   DELAY_BETWEEN_STEPS_MS = clampLongValue(DELAY_BETWEEN_STEPS_MS, 0, 10000);
   SPRING_PASSES = clampLongValue(SPRING_PASSES, 0, PASSES_MAX);
+  THREAD_INFEED_ANGLE = clampLongValue(THREAD_INFEED_ANGLE, 0, THREAD_INFEED_ANGLE_MAX);
   SAFE_DISTANCE_DU = clampLongValue(SAFE_DISTANCE_DU, 0, 10000000);
   MOTOR_STEPS_Y = clampLongValue(MOTOR_STEPS_Y, 1, 1000000);
   SCREW_Y_DU = clampLongValue(SCREW_Y_DU, 1, 10000000);
@@ -4356,6 +4364,7 @@ void loadMachineConfig() {
   DELAY_BETWEEN_STEPS_MS = cfg.getLong(CFG_DELAY_BETWEEN_STEPS_MS, DELAY_BETWEEN_STEPS_MS);
   ENABLE_CONTINUOUS_MOVE = cfg.getBool(CFG_ENABLE_CONTINUOUS_MOVE, ENABLE_CONTINUOUS_MOVE);
   SPRING_PASSES = cfg.getLong(CFG_SPRING_PASSES, SPRING_PASSES);
+  THREAD_INFEED_ANGLE = cfg.getLong(CFG_THREAD_INFEED_ANGLE, THREAD_INFEED_ANGLE);
   SAFE_DISTANCE_DU = cfg.getLong(CFG_SAFE_DISTANCE_DU, SAFE_DISTANCE_DU);
   SLOT_LEFT_REDUCTION_DU = cfg.getLong(CFG_SLOT_LEFT_REDUCTION_DU, SLOT_LEFT_REDUCTION_DU);
   ACTIVE_Y = cfg.getBool(CFG_ACTIVE_Y, ACTIVE_Y);
@@ -4428,6 +4437,7 @@ void saveMachineConfig() {
   cfg.putLong(CFG_DELAY_BETWEEN_STEPS_MS, DELAY_BETWEEN_STEPS_MS);
   cfg.putBool(CFG_ENABLE_CONTINUOUS_MOVE, ENABLE_CONTINUOUS_MOVE);
   cfg.putLong(CFG_SPRING_PASSES, SPRING_PASSES);
+  cfg.putLong(CFG_THREAD_INFEED_ANGLE, THREAD_INFEED_ANGLE);
   cfg.putLong(CFG_SAFE_DISTANCE_DU, SAFE_DISTANCE_DU);
   cfg.putLong(CFG_SLOT_LEFT_REDUCTION_DU, SLOT_LEFT_REDUCTION_DU);
   cfg.putBool(CFG_ACTIVE_Y, ACTIVE_Y);
@@ -4620,6 +4630,7 @@ bool readMachineConfigFromRequest(String* error) {
     readLongConfigArg("delayBetweenStepsMs", &DELAY_BETWEEN_STEPS_MS, 0, 10000, error) &&
     readBoolConfigArg("enableContinuousMove", &ENABLE_CONTINUOUS_MOVE, error) &&
     readLongConfigArg("springPasses", &SPRING_PASSES, 0, PASSES_MAX, error) &&
+    readLongConfigArg("threadInfeedAngle", &THREAD_INFEED_ANGLE, 0, THREAD_INFEED_ANGLE_MAX, error) &&
     readLongConfigArg("safeDistanceDu", &SAFE_DISTANCE_DU, 0, 10000000, error) &&
     readLongConfigArg("slotLeftReductionDu", &SLOT_LEFT_REDUCTION_DU, 0, 10000000, error) &&
     readBoolConfigArg("activeY", &ACTIVE_Y, error) &&
@@ -5046,6 +5057,7 @@ String getMachineConfigResponse() {
   appendConfigLine(&response, "delayBetweenStepsMs", DELAY_BETWEEN_STEPS_MS);
   appendConfigLine(&response, "enableContinuousMove", ENABLE_CONTINUOUS_MOVE);
   appendConfigLine(&response, "springPasses", SPRING_PASSES);
+  appendConfigLine(&response, "threadInfeedAngle", THREAD_INFEED_ANGLE);
   appendConfigLine(&response, "safeDistanceDu", SAFE_DISTANCE_DU);
   appendConfigLine(&response, "slotLeftReductionDu", SLOT_LEFT_REDUCTION_DU);
   appendConfigLine(&response, "activeY", ACTIVE_Y);
@@ -6036,6 +6048,7 @@ void stepperEnable(Axis* a, bool value) {
 }
 
 #include "axis_motion.h"
+#include "threading.h"
 
 void markAxisOrigin(Axis* a) {
   cancelAxisMotion(a);
@@ -6088,6 +6101,9 @@ void setIsOnFromTask(bool on) {
 
 void setIsOnFromLoop(bool on) {
   if (isOn && on) {
+    return;
+  }
+  if (on && isThreadCutMode() && !startThreadCut()) {
     return;
   }
   bool joystickMode = mode == MODE_JOYSTICK;
@@ -6293,6 +6309,28 @@ String printAxisStopDiff(Axis* a, bool addTrailingSpace) {
   return addTrailingSpace ? result + ' ' : result;
 }
 
+bool isConeRatioStep() {
+  return !isOn && ((mode == MODE_THREAD && setupIndex == 3) || (mode == MODE_CONE && setupIndex == 1));
+}
+
+// How far X moves along the whole cut of a tapered thread, in steps.
+long threadTaperTravel(long zTravel) {
+  if (mode != MODE_THREAD) return 0;
+  return lround(zTravel * (-coneRatio / 2.0 / z.motorSteps * x.motorSteps / x.screwPitch * z.screwPitch * (auxForward ? 1 : -1)));
+}
+
+// Whether the tool gets deeper along the cut.
+bool isTaperInwards(long taperTravel) {
+  return auxForward ? taperTravel > 0 : taperTravel < 0;
+}
+
+// Such a taper needs room between the X stops for itself and the thread.
+bool isTaperTooDeep() {
+  if (mode != MODE_THREAD || z.leftStop == LONG_MAX || z.rightStop == LONG_MIN || x.leftStop == LONG_MAX || x.rightStop == LONG_MIN) return false;
+  long travel = threadTaperTravel(dupr > 0 ? z.leftStop - z.rightStop : z.rightStop - z.leftStop);
+  return isTaperInwards(travel) && labs(travel) >= x.leftStop - x.rightStop;
+}
+
 String printNoTrailing0(float value) {
   long v = round(value * 100000);
   int points = 0;
@@ -6321,12 +6359,16 @@ String joystickLatheDirectionText(int zDirection, int xDirection) {
   return result;
 }
 
+bool isThreadingMode() {
+  return mode == MODE_THREAD;
+}
+
 bool needZStops() {
-  return mode == MODE_TURN || mode == MODE_FACE || mode == MODE_THREAD || mode == MODE_ELLIPSE || mode == MODE_SLOT;
+  return mode == MODE_TURN || mode == MODE_FACE || isThreadingMode() || mode == MODE_ELLIPSE || mode == MODE_SLOT;
 }
 
 bool isPassMode() {
-  return mode == MODE_TURN || mode == MODE_FACE || mode == MODE_CUT || mode == MODE_THREAD || mode == MODE_ELLIPSE || mode == MODE_SLOT;
+  return mode == MODE_TURN || mode == MODE_FACE || mode == MODE_CUT || isThreadingMode() || mode == MODE_ELLIPSE || mode == MODE_SLOT;
 }
 
 bool isGearboxMode() {
@@ -6344,7 +6386,7 @@ bool manualMovesIgnoredWhenOn() {
 bool joystickPitchAdjustmentAllowed() {
   if (mode == MODE_GCODE) return false;
   if (!isOn) return true;
-  return mode != MODE_THREAD && mode != MODE_ELLIPSE;
+  return !isThreadingMode() && mode != MODE_ELLIPSE;
 }
 
 int getJoystickPitchStatusDirection() {
@@ -6358,7 +6400,7 @@ int getJoystickPitchStatusDirection() {
 
 int getLastSetupIndex() {
   if (mode == MODE_CONE || mode == MODE_GCODE) return 2;
-  if (mode == MODE_THREAD) return 4;
+  if (mode == MODE_THREAD) return 5;
   if (mode == MODE_TURN || mode == MODE_FACE || mode == MODE_CUT || mode == MODE_ELLIPSE || mode == MODE_SLOT) return 3;
   return 0;
 }
@@ -6372,7 +6414,7 @@ bool isGearboxManualMove(Axis* a) {
 }
 
 long getPassModeZStart() {
-  if (mode == MODE_TURN || mode == MODE_THREAD) return dupr > 0 ? z.rightStop : z.leftStop;
+  if (mode == MODE_TURN || isThreadingMode()) return dupr > 0 ? z.rightStop : z.leftStop;
   if (mode == MODE_SLOT) return z.rightStop;
   if (mode == MODE_FACE) return auxForward ? z.rightStop : z.leftStop;
   if (mode == MODE_ELLIPSE) return dupr > 0 ? z.leftStop : z.rightStop;
@@ -6380,7 +6422,7 @@ long getPassModeZStart() {
 }
 
 long getPassModeXStart() {
-  if (mode == MODE_TURN || mode == MODE_THREAD) return auxForward ? x.rightStop : x.leftStop;
+  if (mode == MODE_TURN || isThreadingMode()) return auxForward ? x.rightStop : x.leftStop;
   if (mode == MODE_SLOT) return auxForward ? x.rightStop : x.leftStop;
   if (mode == MODE_FACE || mode == MODE_CUT) return dupr > 0 ? x.rightStop : x.leftStop;
   if (mode == MODE_ELLIPSE) return x.rightStop;
@@ -6396,7 +6438,7 @@ long getNumpadResult() {
 }
 
 float numpadToConeRatio() {
-  return getNumpadResult() / 100000.0;
+  return getNumpadResult() / (numpadNegative ? -100000.0 : 100000.0);
 }
 
 long numpadToDeciMicrons() {
@@ -6499,7 +6541,7 @@ unsigned long getDisplayUpdateIntervalMs() {
 }
 
 bool modeHasSpringPasses() {
-  return mode == MODE_TURN || mode == MODE_FACE || mode == MODE_THREAD;
+  return mode == MODE_TURN || mode == MODE_FACE || isThreadingMode();
 }
 
 long getAllPasses() {
@@ -6545,6 +6587,8 @@ String buildDisplayMessage(int rpm, long numpadResult, bool spindleStopped, int 
     bool missingStops = missingZStops || x.leftStop == LONG_MAX || x.rightStop == LONG_MIN;
     if (!inNumpad && missingStops) {
       result = needZStops() ? "Set all stops" : "Set X stops";
+    } else if (isThreadCutMode() && threadMessage() != "") {
+      result = threadMessage();
     } else if (numpadResult != 0 && setupIndex == 1) {
       long passes = min(PASSES_MAX, numpadResult);
       result = printPassPrompt(passes);
@@ -6560,6 +6604,8 @@ String buildDisplayMessage(int rpm, long numpadResult, bool spindleStopped, int 
       }
     } else if (mode == MODE_THREAD && !isOn && setupIndex == 3) {
       result = "Cone ratio " + String(numpadToConeRatio(), 5) + "?";
+    } else if (!isOn && setupIndex == getLastSetupIndex() && isTaperTooDeep()) {
+      result = "X stops too close";
     } else if (!isOn && setupIndex == getLastSetupIndex()) {
       long zOffset = getPassModeZStart() - z.pos;
       long xOffset = getPassModeXStart() - x.pos;
@@ -6575,6 +6621,12 @@ String buildDisplayMessage(int rpm, long numpadResult, bool spindleStopped, int 
         result += printDeciMicrons(stepsToDu(&x, xOffset), 2);
       }
       result += "?";
+      if (isThreadCutMode()) {
+        String text = " " + threadGoText();
+        // The status field fits 41 characters.
+        if (result.length() + text.length() > 41) result = "Go?";
+        result += text;
+      }
     } else if (mode == MODE_SLOT && isOn && dupr == 0 && !inNumpad) {
       result = "Set pitch";
     } else if (isOn && numpadResult == 0) {
@@ -6770,8 +6822,9 @@ void updateDisplay() {
   }
   bool spindleStopped = micros() > spindleEncTime + 100000;
   int pitchStatusDirection = getJoystickPitchStatusDirection();
-  long newHashLine3 = z.pos + (showAngle ? spindlePos : -1) + (showTacho ? rpm : -2) + measure + (numpadResult > 0 ? numpadResult : -1) + mode * 5 + dupr +
-      (mode == MODE_CONE ? round(coneRatio * 10000) : 0) + turnPasses + springPasses * 1009 + springAsked * 311 + opIndex + setupIndex + gcodeProgramIndex + gcodeProgramCount + spindleStopped * 3 + (isOn ? 139 : -117) + (inNumpad ? 10 : 0) + (auxForward ? 17 : -31) +
+  bool threadGo = !isOn && isThreadCutMode() && setupIndex == getLastSetupIndex(); // Shows what the speed needs.
+  long newHashLine3 = z.pos + (showAngle ? spindlePos : -1) + (showTacho || threadGo ? rpm : -2) + (threadGo && threadGoTurn() ? 307 : 0) + measure + (numpadResult > 0 ? numpadResult : -1) + mode * 5 + dupr +
+      (mode == MODE_CONE ? round(coneRatio * 10000) : 0) + turnPasses + springPasses * 1009 + springAsked * 311 + starts * 163 + opIndex + setupIndex + gcodeProgramIndex + gcodeProgramCount + spindleStopped * 3 + (isOn ? 139 : -117) + (inNumpad ? 10 : 0) + (auxForward ? 17 : -31) +
       (z.leftStop == LONG_MAX ? 123 : z.leftStop) + (z.rightStop == LONG_MIN ? 1234 : z.rightStop) +
       (x.leftStop == LONG_MAX ? 1235 : x.leftStop) + (x.rightStop == LONG_MIN ? 123456 : x.rightStop) + gcodeCommandHash +
       (mode == MODE_Y ? y.pos + y.originPos + (y.leftStop == LONG_MAX ? 123 : y.leftStop) + (y.rightStop == LONG_MIN ? 1234 : y.rightStop) + y.disabled : 0) +
@@ -8396,6 +8449,7 @@ void setModeFromLoop(int value) {
   if (mode == value) {
     return;
   }
+  setThreadNote(nullptr);
   if (isOn) {
     setIsOnFromLoop(false);
   }
@@ -8528,7 +8582,7 @@ void adjustPitch(bool plus) {
 void buttonPlusMinusPress(bool plus) {
   // Mutex is aquired in setDupr() and setStarts().
   bool minus = !plus;
-  if (mode == MODE_THREAD && setupIndex == 2) {
+  if (isThreadingMode() && setupIndex == 2) {
     if (minus && starts > 1) {
       setStarts(starts - 1);
     } else if (plus && starts < STARTS_MAX) {
@@ -8549,6 +8603,7 @@ void buttonPlusMinusPress(bool plus) {
 
 void buttonOnOffPress(bool on) {
   resetMillis = millis();
+  if (!isOn || !on) setThreadNote(nullptr);
   bool missingZStops = needZStops() && (z.leftStop == LONG_MAX || z.rightStop == LONG_MIN);
   if (on && isPassMode() && (missingZStops || x.leftStop == LONG_MAX || x.rightStop == LONG_MIN)) {
     beep();
@@ -8559,13 +8614,16 @@ void buttonOnOffPress(bool on) {
   } else if (!isOn && on && setupIndex < getLastSetupIndex()) {
     springAsked = false;
     if (mode == MODE_THREAD && setupIndex == 3) setConeRatio(0);
+    if (threadAsksLength() && !setThreadLengthFromTool()) return;
     // Move to the next setup step.
-    setupIndex++;
-  } else if (isOn && on && (mode == MODE_TURN || mode == MODE_FACE || mode == MODE_THREAD)) {
+    nextSetupStep();
+  } else if (isOn && on && (mode == MODE_TURN || mode == MODE_FACE || isThreadingMode())) {
     // Move to the next pass.
     opIndexAdvanceFlag = true;
   } else if (!on && (z.movingManually || x.movingManually || y.movingManually)) {
     setEmergencyStop(ESTOP_OFF_MANUAL_MOVE);
+  } else if (!on && requestThreadStop()) {
+    // X backs out first, then it turns off by itself.
   } else if (!isOn && on && mode == MODE_GCODE && gcodeProgramIndex >= gcodeProgramCount) {
     beep();
   } else if (!isOn && on && mode == MODE_GCODE) {
@@ -8583,6 +8641,8 @@ void buttonOnOffPress(bool on) {
         setIsOnFromTask(true);
       }
     }
+  } else if (!isOn && on && isTaperTooDeep()) {
+    beep();
   } else {
     setIsOnFromTask(on);
   }
@@ -8593,6 +8653,7 @@ void buttonOffRelease() {
     reset();
     splashScreen = true;
   }
+  threadStopReleased = true;
 }
 
 void setLeftStop(Axis* a, long value) {
@@ -8690,6 +8751,7 @@ void buttonReversePress() {
 void numpadPress(int digit) {
   if (!inNumpad) {
     numpadIndex = 0;
+    numpadNegative = false;
   }
   numpadDigits[numpadIndex] = digit;
   if (numpadIndex < 7) {
@@ -8707,6 +8769,7 @@ void numpadBackspace() {
 
 void resetNumpad() {
   numpadIndex = 0;
+  numpadNegative = false;
 }
 
 void trimLeadingNumpadZeros() {
@@ -8770,6 +8833,7 @@ bool processNumpadResult(int keyCode) {
   long newDu = numpadToDeciMicrons();
   float newConeRatio = numpadToConeRatio();
   long numpadResult = getNumpadResult();
+  long newThreadLength = threadTypedLength();
   resetNumpad();
   // Ignore numpad input unless confirmed with ON.
   if (keyCode == B_ON) {
@@ -8781,9 +8845,11 @@ bool processNumpadResult(int keyCode) {
       setTurnPasses(int(min(PASSES_MAX, numpadResult)));
       if (modeHasSpringPasses()) askSpringPasses();
       else setupIndex++;
+    } else if (threadAsksLength()) {
+      if (setThreadLength(newThreadLength)) nextSetupStep();
     } else if (mode == MODE_THREAD && setupIndex == 3) {
       setConeRatio(newConeRatio);
-      setupIndex++;
+      nextSetupStep();
     } else if (mode == MODE_CONE && setupIndex == 1) {
       setConeRatio(newConeRatio);
       setupIndex++;
@@ -8905,6 +8971,10 @@ bool processNumpad(int keyCode) {
     inNumpad = true;
   } else if (inNumpad && (keyCode == B_PLUS || keyCode == B_MINUS)) {
     numpadPlusMinus(keyCode == B_PLUS);
+    return true;
+  } else if (inNumpad && isConeRatioStep() && (keyCode == B_LEFT || keyCode == B_RIGHT)) {
+    numpadNegative = !numpadNegative;
+    lcdHashLine3 = LCD_HASH_INITIAL;
     return true;
   } else if (inNumpad) {
     inNumpad = false;
@@ -9484,6 +9554,15 @@ void modeTurn(Axis* main, Axis* aux) {
   long mainEndStop = opDuprSign > 0 ? main->leftStop : main->rightStop;
   long auxStartStop = auxForward ? aux->rightStop : aux->leftStop;
   long auxEndStop = auxForward ? aux->leftStop : aux->rightStop;
+  // If a taper gets deeper along the cut, X only gets to its stop at the end of the cut.
+  long taperTravel = threadTaperTravel(mainEndStop - mainStartStop);
+  bool taperInwards = isTaperInwards(taperTravel);
+  if (taperInwards) auxEndStop -= taperTravel;
+  if (taperInwards && (auxForward ? auxEndStop <= auxStartStop : auxEndStop >= auxStartStop)) {
+    setIsOnFromLoop(false);
+    beep();
+    return;
+  }
 
   // opIndex 0 is only executed once, do setup calculations here.
   auxSafeDistance = (auxForward ? -1 : 1) * SAFE_DISTANCE_DU * aux->motorSteps / aux->screwPitch;
@@ -9544,7 +9623,8 @@ void modeTurn(Axis* main, Axis* aux) {
 
       stepToContinuous(main, mainTargetPos);
       stepToContinuous(aux, auxTargetPos);
-      if (main->pos == mainEndStop || (mode == MODE_THREAD && coneRatio != 0 && aux->pos == (opDuprSign > 0 ? auxStartStop : auxEndStop))) {
+      // A taper that gets shallower can leave the work before that.
+      if (main->pos == mainEndStop || (taperTravel != 0 && !taperInwards && aux->pos == auxStartStop)) {
         opSubIndex = 3;
       }
     }
@@ -9922,6 +10002,13 @@ void processSpindleCounter() {
 
 // Apply changes requested by the keyboard thread.
 void applySettings() {
+  bool holdStops = false;
+  if (isThreadCutRunning()) {
+    // The cut is planned with these. It takes new stops when a cut is done.
+    if (nextDuprFlag || nextStartsFlag) beepFlag = true;
+    nextDuprFlag = nextStartsFlag = false;
+    holdStops = threadCut.step == CUT_FOLLOW || threadCut.step == CUT_ABORT;
+  }
   if (nextDuprFlag) {
     applyDupr();
     nextDuprFlag = false;
@@ -9930,19 +10017,19 @@ void applySettings() {
     applyStarts();
     nextStartsFlag = false;
   }
-  if (z.nextLeftStopFlag) {
+  if (z.nextLeftStopFlag && !holdStops) {
     applyLeftStop(&z);
     z.nextLeftStopFlag = false;
   }
-  if (z.nextRightStopFlag) {
+  if (z.nextRightStopFlag && !holdStops) {
     applyRightStop(&z);
     z.nextRightStopFlag = false;
   }
-  if (x.nextLeftStopFlag) {
+  if (x.nextLeftStopFlag && !holdStops) {
     applyLeftStop(&x);
     x.nextLeftStopFlag = false;
   }
-  if (x.nextRightStopFlag) {
+  if (x.nextRightStopFlag && !holdStops) {
     applyRightStop(&x);
     x.nextRightStopFlag = false;
   }
@@ -10123,6 +10210,8 @@ void loop() {
     modeSlot();
   } else if (mode == MODE_CONE) {
     modeCone();
+  } else if (isThreadCutMode()) {
+    modeThreading();
   } else if (mode == MODE_THREAD) {
     modeTurn(&z, &x);
   } else if (mode == MODE_ELLIPSE) {

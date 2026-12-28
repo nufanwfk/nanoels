@@ -488,7 +488,7 @@ Press 🖥️`bMode` to switch to the cone mode which maintains a constant ratio
 
 Pressing 🖥️`mPlay` / ⌨️`Enter` guides through the setup:
 
-- Enter cone ratio which is calculated as `(major_diameter - minor_diameter) / length`, see [this spreadsheet for most used values](https://docs.google.com/spreadsheets/d/1l0FUMtlWUjPywN9j94DOL84lB8dFrvdRWZIffT2NoHA/edit?usp=sharing). Confirm with 🖥️`mPlay` / ⌨️`Enter`
+- Enter cone ratio which is calculated as `(major_diameter - minor_diameter) / length`, see [this spreadsheet for most used values](https://docs.google.com/spreadsheets/d/1l0FUMtlWUjPywN9j94DOL84lB8dFrvdRWZIffT2NoHA/edit?usp=sharing). Confirm with 🖥️`mPlay` / ⌨️`Enter` For the opposite slope, press 🖥️`m6`/`m7` or ⌨️`Left`/`Right` after typing the number to make it negative
 - Select `External` or `Internal` cone - use 🖥️`m6` and 🖥️`m7` to change selection. Confirm with 🖥️`mPlay` / ⌨️`Enter`
 
 Turn on the spindle. Pitch can be adjusted on the fly using 🖥️`mPlus`/`mMinus` / ⌨️`+`/`-`. It's convenient to cut multiple cone passes with 🖥️`tPitch` / ⌨️`R` moving the tool in using manual move buttons.
@@ -525,6 +525,8 @@ Press 🖥️`bMode` to switch to the automatic threading which will cut a threa
 
 First passes are larger than average, final passes are shallower.
 
+A tapered thread needs a cone ratio, calculated as for the cone mode above. After typing it, 🖥️`m6`/`m7` or ⌨️`Left`/`Right` changes its sign. With a positive ratio an external thread gets thicker towards the chuck and an internal one narrower. A negative ratio is the other way around, for example for a pipe thread in the middle of a part that is cut off later. The X limit for the depth is the depth at the deepest end of the slope. The X limit where the operation starts has to be clear of the part at the other end, and the two have to be further apart than the taper is high, otherwise `X stops too close` is shown. If the tool gets deeper along the cut, it needs a groove to stop in at the end.
+
 Set the desired pitch to a suitable value e.g. `2mm` or `20tpi`. Negative pitch will result in a left thread and will make the operation start from the left limit, positive pitch will make the operation start from the right. All soft limits (left, right, up, down) must be set before the operation can be started.
 
 Pressing 🖥️`mPlay` / ⌨️`Enter` guides through remaining steps:
@@ -533,13 +535,36 @@ Pressing 🖥️`mPlay` / ⌨️`Enter` guides through remaining steps:
 - Entering the number of spring passes, which repeat the last pass at full depth to cut what the tool and the part sprang away. `0` for none. `Spring passes` in the Web UI's `Machine Config` sets the suggested number
 - Selecting `External` or `Internal` operation - use 🖥️`m6`/`m7` or ⌨️`Left`/`Right` to change selection. Internal operations start from the 🖥️`tXUp` limit, external from the 🖥️`tXDown` limit. For multi-start thread, press 🖥️`mPlus` to add more starts. Confirm with 🖥️`mPlay` / ⌨️`Enter`
 - Enter optional cone ratio on the numpad. Confirm with 🖥️`mPlay` / ⌨️`Enter`
+- Enter optional thread length, see below. Confirm with 🖥️`mPlay` / ⌨️`Enter`. Not asked for tapered threads
 - Confirm the final `Go?` question with 🖥️`mPlay` / ⌨️`Enter`
 
 Turn on the spindle. Operation will proceed fully automatically and the cutter will return to the starting position when done.
 
+**The thread starts at Z 0.** Press Z0 with the tool at the start of the thread, and set the Z start stop far enough before it for Z to get up to speed. Set the stops as well, before starting the setup.
+
+**With a length** X starts to back out at the end of the length, and Z slows down between there and the end stop. This is easier on the lathe. Type the length (`1000` is 1.000 mm or 1.000 inch) or move the tool to the end of the thread.
+
+**Without a length** the thread goes on to the end stop. Z stops hard there, and then X backs out.
+
+The last step shows the highest spindle speed, and if something is short:
+
+- `Hard stop at end`: no length was set.
+- `Gutter 0.24, needs 0.59`: Z has to slow down faster than its acceleration setting. It still stops at the stop.
+- `Lead-in 0.80, needs 0.95`: there is room to get onto the thread, but if that fails, X can't back out before the work.
+
+Both are in mm or inches, for the speed the spindle turns at. If both are short they take turns.
+
+**It doesn't cut if the lead-in is too short for Z to be on the thread where it starts**. The highest spindle speed takes that into account. If the spindle turns faster it shows `Slow the spindle down` and waits. If no speed fits, setup says `Not enough room before the thread`.
+
+Z never goes past its stops. Set the X start stop at the surface of the work: between cuts X backs out past it by `Safe retract distance` in the settings, 0.5 mm unless changed. In a bore, make sure that the back of the tool has room for that. If Z isn't on the thread after its run-up, X backs out and it starts the same cut again, up to 5 times. If the tool may already have touched the thread, or Z loses it during the cut, X backs out and the operation ends. Below 30 RPM this isn't checked, so the spindle can be turned by hand. If the spindle gets faster than that during a cut, it is checked from then on. If the tool isn't at the thread yet, the cut starts again. New stops are used from the next cut on. Pitch and starts can't be changed while it runs.
+
+`Thread infeed angle` in the settings makes the leading edge of the tool do most of the cutting, in straight threads. Each pass then also moves the tool a little further along Z. The last pass is where it would be without the angle, so the size and position of the thread don't change. Use a little less than half the angle of the tool, such as 19 degrees for a 40 degree tool or 29 for 60 degrees. 0 feeds straight in. Don't change it in the middle of a thread.
+
+Tapered threads don't have a length, these checks or the infeed angle. Stop stops both axes at once.
+
 You can skip to the next pass using 🖥️`mPlay` / ⌨️`Enter` while the operation is running.
 
-Operation can be stopped at any time by pressing 🖥️`mStop` / ⌨️`Esc` or using manual move buttons.
+Press 🖥️`mStop` / ⌨️`Esc` to stop. During a cut X backs out first, with Z still on the thread, and then Z slows down. **Z keeps moving until X is out**, at most to its stop. Press again to stop both axes at once, which leaves X where it is. The manual move buttons also stop both at once, and so does Stop during a tapered thread.
 
 ### Automatic half-spheres and half-ellipses
 
