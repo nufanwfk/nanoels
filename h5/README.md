@@ -519,6 +519,23 @@ All Z and X soft limits must be set before the operation can be started. The num
 
 The Web UI setting `Slot left reduction` defaults to 0. For blind slots, increase it slightly to shorten each successive left cut and leave space for chip accumulation near the blind end.
 
+### Diamond threading
+
+DIAMOND cuts a right-hand and a left-hand thread over each other, for any pitch and number of starts. The spindle keeps turning one way and the tool cuts in both directions, so use a tool that can. Taper is not supported.
+
+It works like [automatic threading](#automatic-threading) with a length, but cuts the other hand on the way back. Once X is out at the end of the thread, Z goes to its stop at the manual speed, if that is faster than following the spindle there. The tool speeds up, slows down and stays at depth beyond both ends of the thread, so **both ends need clear room at full depth, for example gutters**.
+
+1. Set the pitch. Positive starts at the right end of the thread, negative at the left. Lead is pitch times starts.
+2. Press Z0 with the tool at the start of the thread.
+3. Set the Z stops at the far ends of the clear room.
+4. Set the X stops: one at the surface of the work, the other at full depth. Between cuts X backs out past the first one by `Safe retract distance`.
+5. Select DIAMOND, press Enter and answer the questions: number of passes, external/internal (Left/Right) and starts (Plus/Minus), and thread length. Type the length (`1000` is 1.000 mm or 1.000 inch) or jog to the end of the thread and press Enter.
+6. The last step shows the distance to the starting position and the highest spindle speed that fits the clear room. Press Enter to start.
+
+For every cut X first goes in half way. Just before the thread it goes in fully, but only if Z is within 0.0005" of the thread. If it isn't, X backs out and the cut starts again, up to 5 times. If Z gets further than 0.001" off during the cut, X backs out first, then Z stops.
+
+Enter during the operation leaves the remaining starts at this depth and goes on to the next one. Pitch, starts and stops can't be changed while it runs. Stop backs X out before Z stops, see [automatic threading](#automatic-threading).
+
 ### Automatic threading
 
 Press 🖥️`bMode` to switch to the automatic threading which will cut a thread (optionally multi-start one) in multiple passes.
@@ -558,7 +575,7 @@ Both are in mm or inches, for the speed the spindle turns at. If both are short 
 
 Z never goes past its stops. Set the X start stop at the surface of the work: between cuts X backs out past it by `Safe retract distance` in the settings, 0.5 mm unless changed. In a bore, make sure that the back of the tool has room for that. If Z isn't on the thread after its run-up, X backs out and it starts the same cut again, up to 5 times. If the tool may already have touched the thread, or Z loses it during the cut, X backs out and the operation ends. Below 30 RPM this isn't checked, so the spindle can be turned by hand. If the spindle gets faster than that during a cut, it is checked from then on. If the tool isn't at the thread yet, the cut starts again. New stops are used from the next cut on. Pitch and starts can't be changed while it runs.
 
-`Thread infeed angle` in the settings makes the leading edge of the tool do most of the cutting, in straight threads. Each pass then also moves the tool a little further along Z. The last pass is where it would be without the angle, so the size and position of the thread don't change. Use a little less than half the angle of the tool, such as 19 degrees for a 40 degree tool or 29 for 60 degrees. 0 feeds straight in. Don't change it in the middle of a thread.
+`Thread infeed angle` in the settings makes the leading edge of the tool do most of the cutting, in straight threads and [DIAMOND](#diamond-threading). Each pass then also moves the tool a little further along Z. The last pass is where it would be without the angle, so the size and position of the thread don't change. Use a little less than half the angle of the tool, such as 19 degrees for a 40 degree tool or 29 for 60 degrees. 0 feeds straight in. Don't change it in the middle of a thread.
 
 Tapered threads don't have a length, these checks or the infeed angle. Stop stops both axes at once.
 

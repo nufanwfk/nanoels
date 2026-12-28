@@ -294,6 +294,7 @@ bool SHOW_KEY_PRESSES = DEFAULT_SHOW_KEY_PRESSES;
 #define B_MODE_Y 106 // F10
 #define B_MODE 107 // F11 - cycles through modes
 #define B_MODE_JOYSTICK 108 // F12 - sets the mode to joystick lathe
+#define B_MODE_DIAMOND 114 // sets the mode to diamond threading, assign a key or use the Web UI
 #define B_MODE_XGEAR 109 // screen-only - sets the mode to X gearbox
 #define B_MODE_SLOT 110 // screen-only - sets the mode to slotting
 #define B_X 88 // x - zeroes X axis
@@ -366,6 +367,7 @@ KeyboardBinding keyboardBindings[] = {
   KEY_BINDING("modeJoystick", "Mode joystick", B_MODE_JOYSTICK),
   KEY_BINDING("modeXGear", "Mode X gearbox", B_MODE_XGEAR),
   KEY_BINDING("modeSlot", "Mode slot", B_MODE_SLOT),
+  KEY_BINDING("modeDiamond", "Mode diamond", B_MODE_DIAMOND),
   KEY_BINDING("zeroX", "Zero X", B_X),
   KEY_BINDING("zeroZ", "Zero Z", B_Z),
   KEY_BINDING("zeroY", "Zero Y", B_Y),
@@ -508,6 +510,7 @@ const int KEYBOARD_BINDING_COUNT = sizeof(keyboardBindings) / sizeof(keyboardBin
 #define MODE_Y 10
 #define MODE_JOYSTICK 11
 #define MODE_SLOT 12
+#define MODE_DIAMOND 13
 
 #define MEASURE_METRIC 0
 #define MEASURE_INCH 1
@@ -1505,6 +1508,7 @@ constexpr char indexhtml[] PROGMEM = R"rawliteral(
                 <button type="button" class="control-button mode" data-control-action="101">Cut</button>
                 <button type="button" class="control-button mode" data-control-action="110">Slot</button>
                 <button type="button" class="control-button mode" data-control-action="102">Thread</button>
+                <button type="button" class="control-button mode" data-control-action="114">Diamond</button>
                 <button type="button" class="control-button mode" data-control-action="104">Ellip</button>
                 <button type="button" class="control-button mode" data-control-action="105">GCode</button>
                 <button type="button" class="control-button mode" data-control-action="103">Async</button>
@@ -2012,6 +2016,7 @@ constexpr char indexhtml[] PROGMEM = R"rawliteral(
           { key: 'modeCut', label: 'Mode cut' },
           { key: 'modeSlot', label: 'Mode slot' },
           { key: 'modeThread', label: 'Mode thread' },
+          { key: 'modeDiamond', label: 'Mode diamond' },
           { key: 'modeEllipse', label: 'Mode ellipse' },
           { key: 'modeGcode', label: 'Mode GCode' },
           { key: 'modeAsync', label: 'Mode async' },
@@ -2274,6 +2279,7 @@ constexpr char indexhtml[] PROGMEM = R"rawliteral(
         '100': 'Cone mode',
         '101': 'Cut mode',
         '102': 'Thread mode',
+        '114': 'Diamond mode',
         '103': 'Async mode',
         '104': 'Ellipse mode',
         '105': 'G code mode',
@@ -6360,7 +6366,7 @@ String joystickLatheDirectionText(int zDirection, int xDirection) {
 }
 
 bool isThreadingMode() {
-  return mode == MODE_THREAD;
+  return mode == MODE_THREAD || mode == MODE_DIAMOND;
 }
 
 bool needZStops() {
@@ -6400,6 +6406,7 @@ int getJoystickPitchStatusDirection() {
 
 int getLastSetupIndex() {
   if (mode == MODE_CONE || mode == MODE_GCODE) return 2;
+  if (mode == MODE_DIAMOND) return 4;
   if (mode == MODE_THREAD) return 5;
   if (mode == MODE_TURN || mode == MODE_FACE || mode == MODE_CUT || mode == MODE_ELLIPSE || mode == MODE_SLOT) return 3;
   return 0;
@@ -6521,6 +6528,7 @@ String printMode() {
   if (mode == MODE_CUT) return "CUT";
   if (mode == MODE_SLOT) return "SLOT";
   if (mode == MODE_THREAD) return "THREAD";
+  if (mode == MODE_DIAMOND) return "DIAMOND";
   if (mode == MODE_ELLIPSE) return "ELLIP";
   if (mode == MODE_GCODE) return "GCODE";
   if (mode == MODE_Y) return "Y";
@@ -8449,6 +8457,7 @@ void setModeFromLoop(int value) {
   if (mode == value) {
     return;
   }
+  if (mode == MODE_DIAMOND) setStarts(1);
   setThreadNote(nullptr);
   if (isOn) {
     setIsOnFromLoop(false);
@@ -9269,6 +9278,8 @@ void processKeypadEvent() {
     updateEnable(&y);
   } else if (keyCode == B_STEP) {
     buttonMoveStepPress();
+  } else if (keyCode == B_MODE_DIAMOND) {
+    setModeFromTask(MODE_DIAMOND);
   } else if (keyCode == B_REVERSE) {
     buttonReversePress();
   } else if (keyCode == B_MEASURE) {
@@ -9287,7 +9298,8 @@ void processKeypadEvent() {
     else if (mode == MODE_CONE) setModeFromTask(MODE_CUT);
     else if (mode == MODE_CUT) setModeFromTask(MODE_SLOT);
     else if (mode == MODE_SLOT) setModeFromTask(MODE_THREAD);
-    else if (mode == MODE_THREAD) setModeFromTask(MODE_ELLIPSE);
+    else if (mode == MODE_THREAD) setModeFromTask(MODE_DIAMOND);
+    else if (mode == MODE_DIAMOND) setModeFromTask(MODE_ELLIPSE);
     else if (mode == MODE_ELLIPSE) setModeFromTask(MODE_GCODE);
     else if (mode == MODE_GCODE) setModeFromTask(MODE_ASYNC);
     else if (mode == MODE_ASYNC) setModeFromTask(y.active ? MODE_Y : MODE_NORMAL);
@@ -10004,9 +10016,11 @@ void processSpindleCounter() {
 void applySettings() {
   bool holdStops = false;
   if (isThreadCutRunning()) {
-    // The cut is planned with these. It takes new stops when a cut is done.
-    if (nextDuprFlag || nextStartsFlag) beepFlag = true;
+    // The cut is planned with these. THREAD takes new stops when a cut is done.
+    bool newStops = z.nextLeftStopFlag || z.nextRightStopFlag || x.nextLeftStopFlag || x.nextRightStopFlag;
+    if (nextDuprFlag || nextStartsFlag || (newStops && threadCut.bothHands)) beepFlag = true;
     nextDuprFlag = nextStartsFlag = false;
+    if (threadCut.bothHands) z.nextLeftStopFlag = z.nextRightStopFlag = x.nextLeftStopFlag = x.nextRightStopFlag = false;
     holdStops = threadCut.step == CUT_FOLLOW || threadCut.step == CUT_ABORT;
   }
   if (nextDuprFlag) {
@@ -10126,7 +10140,7 @@ void setup() {
   savedShowTacho = showTacho = pref.getBool(PREF_SHOW_TACHO);
   savedMoveStep = moveStep = pref.getLong(PREF_MOVE_STEP, MOVE_STEP_1);
   savedMode = pref.getInt(PREF_MODE);
-  if (savedMode < MODE_NORMAL || savedMode > MODE_SLOT || (savedMode == MODE_Y && !ACTIVE_Y)) savedMode = MODE_NORMAL;
+  if (savedMode < MODE_NORMAL || savedMode > MODE_DIAMOND || (savedMode == MODE_Y && !ACTIVE_Y)) savedMode = MODE_NORMAL;
   setModeFromLoop(savedMode);
   savedMeasure = measure = pref.getInt(PREF_MEASURE);
   savedConeRatio = coneRatio = pref.getFloat(PREF_CONE_RATIO, coneRatio);
