@@ -46,6 +46,8 @@ const double THREAD_STEADY = 0.025;            // Speed range over the last turn
 const unsigned long THREAD_STEADY_WAIT_US = 3000000; // Then go anyway, for lathes that never are.
 const int THREAD_HAND_RPM = 30;                // Slower than this may be by hand, so how far off Z is doesn't matter.
 
+const unsigned long THREAD_HAND_WAIT_US = 1500000; // As slow as that for this long to be by hand.
+
 enum CutStep { CUT_CLEAR_X, CUT_GO_TO_START, CUT_LINE_UP, CUT_LAUNCH, CUT_FOLLOW, CUT_ABORT, CUT_GO_BACK, CUT_FINISH };
 
 // Positions are in steps that don't change when an axis is zeroed, see fixedPos().
@@ -135,6 +137,13 @@ unsigned long threadTurnUs[THREAD_TURN_PARTS + 1];
 int threadTurnSamples = 0; // The newest is at (samples - 1) % size.
 long threadCount = 0;
 int threadAngle = 0;
+long threadPeak = 0;         // The highest count, to notice when it turns backwards.
+bool threadWentBack = false; // The spindle turned backwards, and Z isn't on the thread again yet.
+int threadForwardParts = 0;  // Parts of a turn forwards since then.
+// While it is turned by hand, with pauses. Fast is above THREAD_HAND_RPM.
+unsigned long threadFastUs = 0; // Last time that it was fast, or that the operation started.
+int threadHandParts = 0;        // Parts of a turn forwards since then.
+double threadHandRate = 0;      // The fastest of them, in counts per second.
 
 void watchThreadSpindle() {
   const int size = THREAD_TURN_PARTS + 1;
@@ -143,10 +152,30 @@ void watchThreadSpindle() {
   if (delta < -ENCODER_STEPS_INT / 2) delta += ENCODER_STEPS_INT;
   threadAngle = spindlePosGlobal;
   threadCount += delta;
+  if (threadCount > threadPeak) {
+    threadPeak = threadCount;
+  } else if (threadCount < threadPeak - ENCODER_BACKLASH) { // More than jitter.
+    threadPeak = threadCount;
+    threadTurnSamples = 0;
+    threadWentBack = true;
+    threadForwardParts = 0;
+  }
   if (threadTurnSamples > 0) {
     long since = threadCount - threadTurnCount[(threadTurnSamples - 1) % size];
-    if (since < 0) threadTurnSamples = 0; // Turning backwards.
-    else if (since < ENCODER_STEPS_INT / THREAD_TURN_PARTS) return;
+    if (since < ENCODER_STEPS_INT / THREAD_TURN_PARTS) {
+      return;
+    } else {
+      double rate = since * 1000000.0 / max(1UL, (unsigned long)(micros() - threadTurnUs[(threadTurnSamples - 1) % size]));
+      if (rate * 60 / ENCODER_STEPS_INT >= THREAD_HAND_RPM) {
+        threadFastUs = micros();
+        threadHandParts = 0;
+        threadHandRate = 0;
+      } else {
+        threadHandParts = min(threadHandParts + 1, 1000);
+        threadHandRate = max(threadHandRate, rate);
+      }
+      threadForwardParts = min(threadForwardParts + 1, 1000);
+    }
   }
   threadTurnCount[threadTurnSamples % size] = threadCount;
   threadTurnUs[threadTurnSamples % size] = micros();
@@ -400,6 +429,11 @@ bool startThreadCut() {
   threadStopFlag = false;
   readThreadStops();
   threadTurnSamples = 0;
+  threadPeak = threadCount;
+  threadWentBack = false;
+  threadHandParts = 0;
+  threadHandRate = 0;
+  threadFastUs = micros();
   threadAngle = spindlePosGlobal;
   return true;
 }
@@ -480,7 +514,13 @@ float threadTolerance() {
 
 // Z steps per second at the present spindle speed, 0 if it isn't steady yet.
 double threadFeed() {
-  double feed = threadSpindleRate() * threadCut.lead / ENCODER_STEPS_INT;
+  double rate = threadSpindleRate();
+  // Turned by hand it may never turn a whole turn without a pause. Plan for a bit more than the
+  // fastest pull so far. A motor that starts is above the hand speed by then.
+  if (rate <= 0 && threadHandParts >= 2 && micros() - threadFastUs > THREAD_HAND_WAIT_US) {
+    rate = min(1.5 * threadHandRate, 0.99 * THREAD_HAND_RPM * ENCODER_STEPS_INT / 60);
+  }
+  double feed = rate * threadCut.lead / ENCODER_STEPS_INT;
   if (feed <= 0) setThreadNote("Waiting for spindle");
   return feed;
 }
@@ -648,7 +688,11 @@ bool watchThreadCut() {
   // as a pull by hand can be quick.
   bool spedUp = d.byHand && threadRecentRate(THREAD_TURN_PARTS / 2) * 60 / ENCODER_STEPS_INT > THREAD_HAND_RPM;
   if (spedUp) d.byHand = false;
-  bool off = !d.byHand && (!report.following || fabs(report.error) > (strict ? 1 : 2) * threadTolerance());
+  // One turn to be on the thread again, or at most three.
+  if (threadForwardParts >= THREAD_TURN_PARTS && (fabs(report.error) <= threadTolerance() || threadForwardParts >= 3 * THREAD_TURN_PARTS)) threadWentBack = false;
+  // When the spindle turns back in the cut, Z is late while it takes up its backlash. That isn't a
+  // lost thread: Z goes back and forth in step with the spindle. Before the cut it has to be on it.
+  bool off = !d.byHand && !(threadWentBack && d.committed) && (!report.following || fabs(report.error) > (strict ? 1 : 2) * threadTolerance());
   if (!d.ended) {
     if (travel >= d.cutEnd) {
       d.ended = d.xOut = true;
