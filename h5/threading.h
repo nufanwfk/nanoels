@@ -69,7 +69,6 @@ struct ThreadCut {
   bool stopping;             // Stop was pressed.
 };
 ThreadCut threadCut;
-int springPasses = 0;              // More passes at full depth, for what the tool and the work sprang away.
 long threadLength = 0;             // Steps, from setup. 0 is up to the end stop.
 long threadPromptPos = 0;          // Where Z was when setup asked for the length, see fixedPos().
 const char* threadNote = nullptr;  // Why it refused, waits or stopped.

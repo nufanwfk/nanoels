@@ -431,6 +431,7 @@ Set the desired pitch to a suitable value e.g. `0.05mm`. Negative pitch will mak
 Pressing 🖥️`mPlay` / ⌨️`Enter` guides through remaining steps:
 
 - Entering the number of passes - use numpad or 🖥️`mPlus`/`mMinus` / ⌨️`+`/`-`, confirm with 🖥️`mPlay` / ⌨️`Enter`
+- Entering the number of spring passes, which repeat the last pass at full depth to cut what the tool and the part sprang away. `0` for none. `Spring passes` in the Web UI's `Machine Config` sets the suggested number
 - Selecting `External` or `Internal` operation - use 🖥️`m6` and 🖥️`m7` to change selection. Internal operations start from the 🖥️`tXUp` limit, external from the 🖥️`tXDown` limit. Confirm with 🖥️`mPlay` / ⌨️`Enter`
 - Confirm the final `Go?` question with 🖥️`mPlay` / ⌨️`Enter`
 
@@ -498,6 +499,7 @@ Set the desired pitch to a suitable value e.g. `2mm` or `20tpi`. Negative pitch 
 Pressing 🖥️`mPlay` / ⌨️`Enter` guides through remaining steps:
 
 - Entering the number of passes - use numpad or 🖥️`mPlus`/`mMinus` / ⌨️`+`/`-`, confirm with 🖥️`mPlay` / ⌨️`Enter`
+- Entering the number of spring passes, which repeat the last pass at full depth to cut what the tool and the part sprang away. `0` for none. `Spring passes` in the Web UI's `Machine Config` sets the suggested number
 - Selecting `External` or `Internal` operation - use 🖥️`m6`/`m7` or ⌨️`Left`/`Right` to change selection. Internal operations start from the 🖥️`tXUp` limit, external from the 🖥️`tXDown` limit. For multi-start thread, press 🖥️`mPlus` to add more starts. Confirm with 🖥️`mPlay` / ⌨️`Enter`
 - Enter optional cone ratio on the numpad. Confirm with 🖥️`mPlay` / ⌨️`Enter`
 - Enter optional thread length, see below. Confirm with 🖥️`mPlay` / ⌨️`Enter`. Not asked for tapered threads
