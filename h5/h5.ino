@@ -62,6 +62,11 @@ long BACKLASH_DU_X = DEFAULT_BACKLASH_DU_X;
 const char NAME_X = 'X'; // Text shown on screen before axis position value, GCode axis name
 
 // Manual stepping with left/right/up/down buttons. Used when the selected move step should not be continuous.
+const long DEFAULT_STEP_PULSE_WIDTH = 100; // Low part of a hardware-timed step, tenths of a microsecond
+const long DEFAULT_STEP_PULSE_GAP = 40; // Shortest high part between two of them, tenths of a microsecond
+long STEP_PULSE_WIDTH = DEFAULT_STEP_PULSE_WIDTH;
+long STEP_PULSE_GAP = DEFAULT_STEP_PULSE_GAP;
+
 const long DEFAULT_STEP_TIME_MS = 500; // Time in milliseconds it should take to make 1 manual step.
 const long DEFAULT_DELAY_BETWEEN_STEPS_MS = 80; // Time in milliseconds to wait between steps.
 const bool DEFAULT_ENABLE_CONTINUOUS_MOVE = true; // If true, move buttons use continuous motion for the default step.
@@ -426,6 +431,8 @@ const int KEYBOARD_BINDING_COUNT = sizeof(keyboardBindings) / sizeof(keyboardBin
 #define CFG_NEEDS_REST_X "xRest"
 #define CFG_MAX_TRAVEL_MM_X "xTravel"
 #define CFG_BACKLASH_DU_X "xBacklash"
+#define CFG_STEP_PULSE_WIDTH "stepPulse"
+#define CFG_STEP_PULSE_GAP "stepGap"
 #define CFG_STEP_TIME_MS "stepMs"
 #define CFG_DELAY_BETWEEN_STEPS_MS "stepDelay"
 #define CFG_ENABLE_CONTINUOUS_MOVE "contStep"
@@ -524,6 +531,7 @@ struct CircleBuffer {
 };
 
 #include "motion/flash_gate.h"
+#include "motion/worker.h"
 #include <FS.h>
 #include <LittleFS.h>
 #include <WiFi.h>
@@ -1853,6 +1861,13 @@ const char indexhtml[] PROGMEM = R"rawliteral(
           { key: 'xInvert', label: 'Invert direction', type: 'checkbox', help: 'Toggle if the X axis moves opposite to the screen or keyboard direction.' },
           { key: 'xInvertEnable', label: 'Invert enable', type: 'checkbox', help: 'Toggle only when the stepper driver enable input works backwards.' },
           { key: 'xNeedsRest', label: 'Needs rest', type: 'checkbox', help: 'Enable if the driver should be powered only during movement. Leave off when X must hold position while idle.' }
+        ]
+      },
+      {
+        title: 'Step pulses',
+        fields: [
+          { key: 'stepPulseWidth', label: 'Pulse width', unit: 'us', min: 2.5, max: 20, step: 0.1, firmwareScale: 10, help: 'How long the step signal is low for each step on Z and X. The manual of the step driver has the minimum. Modes that make their steps without the hardware use 10 us.' },
+          { key: 'stepPulseGap', label: 'Pulse gap', unit: 'us', min: 2.5, max: 20, step: 0.1, firmwareScale: 10, help: 'Shortest time that the step signal is high between two steps. Width and gap together limit the speed of Z and X: 10 + 4 us allows 71428 steps/s, 5 + 5 us 100000. The manual speeds are lowered to this limit.' }
         ]
       },
       {
@@ -4170,6 +4185,8 @@ void setMachineConfigDefaults() {
   NEEDS_REST_X = DEFAULT_NEEDS_REST_X;
   MAX_TRAVEL_MM_X = DEFAULT_MAX_TRAVEL_MM_X;
   BACKLASH_DU_X = DEFAULT_BACKLASH_DU_X;
+  STEP_PULSE_WIDTH = DEFAULT_STEP_PULSE_WIDTH;
+  STEP_PULSE_GAP = DEFAULT_STEP_PULSE_GAP;
   STEP_TIME_MS = DEFAULT_STEP_TIME_MS;
   DELAY_BETWEEN_STEPS_MS = DEFAULT_DELAY_BETWEEN_STEPS_MS;
   ENABLE_CONTINUOUS_MOVE = DEFAULT_ENABLE_CONTINUOUS_MOVE;
@@ -4234,6 +4251,12 @@ void normalizeMachineConfig() {
   SPEED_MANUAL_MOVE_X = clampLongValue(SPEED_MANUAL_MOVE_X, 1, 1000000);
   MAX_TRAVEL_MM_X = clampLongValue(MAX_TRAVEL_MM_X, 1, 10000);
   BACKLASH_DU_X = clampLongValue(BACKLASH_DU_X, 0, 10000000);
+  STEP_PULSE_WIDTH = clampLongValue(STEP_PULSE_WIDTH, motion::minPulse, motion::maxPulse);
+  STEP_PULSE_GAP = clampLongValue(STEP_PULSE_GAP, motion::minPulse, motion::maxPulse);
+  // A higher speed can't be reached. The modes must not count on it.
+  const long maxSpeed = motion::maxStepRate(STEP_PULSE_WIDTH, STEP_PULSE_GAP);
+  SPEED_MANUAL_MOVE_Z = min(SPEED_MANUAL_MOVE_Z, maxSpeed);
+  SPEED_MANUAL_MOVE_X = min(SPEED_MANUAL_MOVE_X, maxSpeed);
   STEP_TIME_MS = clampLongValue(STEP_TIME_MS, 1, 10000);
   DELAY_BETWEEN_STEPS_MS = clampLongValue(DELAY_BETWEEN_STEPS_MS, 0, 10000);
   SAFE_DISTANCE_DU = clampLongValue(SAFE_DISTANCE_DU, 0, 10000000);
@@ -4293,6 +4316,8 @@ void loadMachineConfig() {
   NEEDS_REST_X = cfg.getBool(CFG_NEEDS_REST_X, NEEDS_REST_X);
   MAX_TRAVEL_MM_X = cfg.getLong(CFG_MAX_TRAVEL_MM_X, MAX_TRAVEL_MM_X);
   BACKLASH_DU_X = cfg.getLong(CFG_BACKLASH_DU_X, BACKLASH_DU_X);
+  STEP_PULSE_WIDTH = cfg.getLong(CFG_STEP_PULSE_WIDTH, STEP_PULSE_WIDTH);
+  STEP_PULSE_GAP = cfg.getLong(CFG_STEP_PULSE_GAP, STEP_PULSE_GAP);
   STEP_TIME_MS = cfg.getLong(CFG_STEP_TIME_MS, STEP_TIME_MS);
   DELAY_BETWEEN_STEPS_MS = cfg.getLong(CFG_DELAY_BETWEEN_STEPS_MS, DELAY_BETWEEN_STEPS_MS);
   ENABLE_CONTINUOUS_MOVE = cfg.getBool(CFG_ENABLE_CONTINUOUS_MOVE, ENABLE_CONTINUOUS_MOVE);
@@ -4364,6 +4389,8 @@ void saveMachineConfig() {
   cfg.putBool(CFG_NEEDS_REST_X, NEEDS_REST_X);
   cfg.putLong(CFG_MAX_TRAVEL_MM_X, MAX_TRAVEL_MM_X);
   cfg.putLong(CFG_BACKLASH_DU_X, BACKLASH_DU_X);
+  cfg.putLong(CFG_STEP_PULSE_WIDTH, STEP_PULSE_WIDTH);
+  cfg.putLong(CFG_STEP_PULSE_GAP, STEP_PULSE_GAP);
   cfg.putLong(CFG_STEP_TIME_MS, STEP_TIME_MS);
   cfg.putLong(CFG_DELAY_BETWEEN_STEPS_MS, DELAY_BETWEEN_STEPS_MS);
   cfg.putBool(CFG_ENABLE_CONTINUOUS_MOVE, ENABLE_CONTINUOUS_MOVE);
@@ -4553,6 +4580,8 @@ bool readMachineConfigFromRequest(String* error) {
     readBoolConfigArg("xNeedsRest", &NEEDS_REST_X, error) &&
     readLongConfigArg("xMaxTravelMm", &MAX_TRAVEL_MM_X, 1, 10000, error) &&
     readLongConfigArg("xBacklashDu", &BACKLASH_DU_X, 0, 10000000, error) &&
+    readLongConfigArg("stepPulseWidth", &STEP_PULSE_WIDTH, motion::minPulse, motion::maxPulse, error) &&
+    readLongConfigArg("stepPulseGap", &STEP_PULSE_GAP, motion::minPulse, motion::maxPulse, error) &&
     readLongConfigArg("stepTimeMs", &STEP_TIME_MS, 1, 10000, error) &&
     readLongConfigArg("delayBetweenStepsMs", &DELAY_BETWEEN_STEPS_MS, 0, 10000, error) &&
     readBoolConfigArg("enableContinuousMove", &ENABLE_CONTINUOUS_MOVE, error) &&
@@ -4977,6 +5006,8 @@ String getMachineConfigResponse() {
   appendConfigLine(&response, "xNeedsRest", NEEDS_REST_X);
   appendConfigLine(&response, "xMaxTravelMm", MAX_TRAVEL_MM_X);
   appendConfigLine(&response, "xBacklashDu", BACKLASH_DU_X);
+  appendConfigLine(&response, "stepPulseWidth", STEP_PULSE_WIDTH);
+  appendConfigLine(&response, "stepPulseGap", STEP_PULSE_GAP);
   appendConfigLine(&response, "stepTimeMs", STEP_TIME_MS);
   appendConfigLine(&response, "delayBetweenStepsMs", DELAY_BETWEEN_STEPS_MS);
   appendConfigLine(&response, "enableContinuousMove", ENABLE_CONTINUOUS_MOVE);
@@ -9821,7 +9852,7 @@ void setup() {
   savedAuxForward = auxForward = pref.getBool(PREF_AUX_FORWARD, true);
   pref.end();
 
-  axisMotionReady = motion::startWorker(Z_STEP, X_STEP);
+  axisMotionReady = motion::startWorker(Z_STEP, X_STEP, STEP_PULSE_WIDTH, STEP_PULSE_GAP);
   if (!z.needsRest && !z.disabled) digitalWrite(z.ena, z.invertEnable ? LOW : HIGH);
   if (!x.needsRest && !x.disabled) digitalWrite(x.ena, x.invertEnable ? LOW : HIGH);
   if (y.active && !y.needsRest && !y.disabled) digitalWrite(y.ena, y.invertEnable ? LOW : HIGH);

@@ -23,6 +23,7 @@ struct MotionAxis:MotionState {
  static constexpr uint32_t controlUs=3000,horizonUs=750,clockHz=40000000;
  static constexpr uint32_t minRunRate=1400; // puts at least one step in every grant
  static constexpr float reserveFactor=CatchUp::reserveFactor;
+ uint32_t lowTicks=0,gapTicks=0; // of each step, for all moves
  Move move{};
  Spec spec{};
  Axis axis{};
@@ -43,8 +44,8 @@ struct MotionAxis:MotionState {
    move=m;pace=m.startRate;
    if(move.endDeceleration<move.deceleration)move.endDeceleration=move.deceleration;
    runRate=m.startRate>minRunRate?m.startRate:minRunRate;runPeriod=period(runRate,clockHz);
-   if(runPeriod<=clockHz/100000||runPeriod>horizonUs*(clockHz/1000000))return fail("START_RATE");
-   spec=Spec{horizonUs,clockHz,{},{},{},{},{}};
+   if(runPeriod<lowTicks+gapTicks||runPeriod>horizonUs*(clockHz/1000000))return fail("START_RATE");
+   spec=Spec{horizonUs,clockHz,lowTicks,{},{},{},{},{}};
    spec.target[index]=m.motor.target;spec.maxRate[index]=m.maxRate>runRate?m.maxRate:runRate;spec.startRate[index]=runRate;
    spec.accel[index]=m.acceleration;spec.decel[index]=m.deceleration;
    if(!axis.rearm(spec))return fail(axis.reason);

@@ -8,7 +8,7 @@ constexpr uint32_t guardUs=20; // least time left on a grant when it is renewed
 
 static portMUX_TYPE commitMux=portMUX_INITIALIZER_UNLOCKED;
 struct Spec {
- uint32_t horizon,clock;
+ uint32_t horizon,clock,low;
  uint32_t target[3],maxRate[3],startRate[3],accel[3],decel[3];
 };
 bool ok(esp_err_t rc,const char*){return rc==ESP_OK;}
@@ -74,7 +74,7 @@ struct Axis {
    // maxP+1 is an unrepresentable slow-goal sentinel, never a hardware
    // request. Preserve acceleration-limited approach to the legal
    // range boundary; fail if the next due edit would leave it.
-   if(pp<=s->clock/100000||pp>maxP+1||
+   if(pp<=lowTicks||pp>maxP+1||
       uint64_t(pp)*s->maxRate[i]<s->clock)return fail("TRACK_GOAL_RANGE");
    if(pp==trackingGoal)return true;
    trackingGoal=pp;
@@ -159,7 +159,7 @@ struct Axis {
    s=&spec;
    if(!s->clock||s->clock%1000000)return fail("CLOCK_NOT_INTEGER_MHZ");
    ticksPerUs=s->clock/1000000;
-   lowTicks=s->clock/100000;
+   lowTicks=s->low;
    if(!lowTicks||lowTicks>32767||uint64_t(s->horizon)*ticksPerUs>UINT32_MAX-maxLoop)
      return fail("CLOCK_RANGE");
    horizonTicks=s->horizon*ticksPerUs;
@@ -212,7 +212,7 @@ IRAM_ATTR bool putPeriod(uint32_t pp){
    RMT.chnconf0[ch].conf_update_chn=1;fence();
  }
  // Reset at once, whatever part of the step this is, then prove which steps
- // the new grant covers. The loop counter advances at the end of the 10 us low
+ // the new grant covers. The loop counter advances at the end of the low
  // pulse (measured 2026-12-21), so completed steps are `count` while high and
  // `count-1` while low. If an edge may have fallen across the write, reset
  // again; every attempt only renews the same finite grant.
@@ -226,8 +226,8 @@ IRAM_ATTR bool putPeriod(uint32_t pp){
      const int after=high();
      const int countAfter=readCounter();
      // High: a following low pulse has not finished the next step yet.
-     // Low: still low, so the pulse in progress had not finished.
-     const bool proven=level?(countAfter==count||(!after&&countAfter==count+1)):!after;
+     // Low: still low with no new pulse, so the one in progress had not finished.
+     const bool proven=level?(countAfter==count||(!after&&countAfter==count+1)):(!after&&countAfter==count);
      if(proven){
        current=count;base=uint32_t(level?count:count-1);limit=hwLimit=grant;
        return true;
@@ -332,7 +332,7 @@ IRAM_ATTR bool putPeriod(uint32_t pp){
    if(lastEditUs&&now-lastEditUs>=2*int64_t(ceilTicksUs(max(p,priorP))))
      priorP=p;
    if(trackingNext!=p&&now>=trackingDue){
-     if(trackingNext<=s->clock/100000||trackingNext>trackingMaxPeriod)return fail("TRACK_GOAL_RANGE");
+     if(trackingNext<=lowTicks||trackingNext>trackingMaxPeriod)return fail("TRACK_GOAL_RANGE");
      request(trackingNext,trackingDue);
    }
    if(requestedPeriod<=lowTicks||requestedPeriod-lowTicks>32767)return fail("PERIOD_RANGE");

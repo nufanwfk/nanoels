@@ -84,12 +84,17 @@ void releaseAxis(int i) {
   flashGate.endMove();
 }
 
+// The step pulses, set in Machine Config, leave no time for more. In steps per second.
+long maxAxisSpeed() {
+  return motion::maxStepRate(STEP_PULSE_WIDTH, STEP_PULSE_GAP);
+}
+
 bool canUseAxisMotion(const Axis* a) {
   if (!axisMotionReady) {
     stopAxisMotion("Motion hardware didn't start");
     return false;
   }
-  if (a->speedStart <= 0 || a->speedStart > long(motion::maxStepRate) || a->speedManualMove < a->speedStart || a->acceleration <= 0) {
+  if (a->speedStart <= 0 || a->speedStart > maxAxisSpeed() || a->speedManualMove < a->speedStart || a->acceleration <= 0) {
     stopAxisMotion("Check speeds and acceleration");
     return false;
   }
@@ -113,7 +118,7 @@ bool startAxisMove(Axis* a, long pos, const SpindleLine* line) {
   motion::Move move;
   move.motor = motion::SignedMove::build(motion::snapshotLocked(*a), pos, direction);
   move.startRate = a->speedStart;
-  move.maxRate = min(a->speedManualMove, long(motion::maxStepRate));
+  move.maxRate = min(a->speedManualMove, maxAxisSpeed());
   move.acceleration = a->acceleration;
   move.deceleration = a->acceleration;
   if (line != nullptr) {

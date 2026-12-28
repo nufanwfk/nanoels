@@ -116,10 +116,12 @@ void worker(void* timerPointer){
 }
 } // namespace
 
-bool startWorker(int zStep,int xStep){
+bool startWorker(int zStep,int xStep,uint32_t pulse,uint32_t gap){
+ if(pulse<minPulse||pulse>maxPulse||gap<minPulse||gap>maxPulse)return false;
  pins[0]=gpio_num_t(zStep);pins[1]=gpio_num_t(xStep);
  for(unsigned i=0;i<2;++i){
    if(!axes[i].axis.attach(i,MotionAxis::clockHz))return false;
+   axes[i].lowTicks=pulse*(MotionAxis::clockHz/10000000);axes[i].gapTicks=gap*(MotionAxis::clockHz/10000000);
    ownStepPin(i,false);
  }
  gptimer_handle_t timer=nullptr;

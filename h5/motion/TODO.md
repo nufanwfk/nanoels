@@ -55,6 +55,9 @@ branch only makes the steps for it, without a gap between moves.
 
 ## Check
 
+- [ ] `Step pulses` in the Machine Config on two bench boards: 10 + 4 us at 70000 steps/s, 5 + 5 us at
+      100000 and 2.5 + 2.5 us at 200000. No axis stops because a renewal couldn't be proven, and all
+      steps are counted. Raise `minPulse` in `worker.h` if the shortest don't pass
 - [ ] This finds nothing in `h5.ino`:
       `grep -nE 'moveAxis|stepTo(Continuous|Final)?\(|onAsyncTimer|pendingPos' h5/h5.ino`
 - [ ] Stops, emergency stop, off, and zeroing in every mode, on a lathe
