@@ -6023,7 +6023,10 @@ void stepperEnable(Axis* a, bool value) {
   }
 }
 
+#include "axis_motion.h"
+
 void markAxisOrigin(Axis* a) {
+  cancelAxisMotion(a);
   bool hasSemaphore = xSemaphoreTake(a->mutex, 10) == pdTRUE;
   if (!hasSemaphore) {
     beepFlag = true;
@@ -10085,6 +10088,8 @@ void loop() {
   } else if (mode == MODE_ELLIPSE) {
     modeEllipse(&z, &x);
   }
+  serviceAxisMotion(&z);
+  serviceAxisMotion(&x);
   moveAxis(&z);
   moveAxis(&x);
   if (ACTIVE_Y) moveAxis(&y);
