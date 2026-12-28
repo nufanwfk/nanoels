@@ -401,6 +401,7 @@ const int KEYBOARD_BINDING_COUNT = sizeof(keyboardBindings) / sizeof(keyboardBin
 #define PREF_TURN_PASSES "tp"
 #define PREF_MOVE_STEP "ms"
 #define PREF_AUX_FORWARD "af"
+#define PREF_THREAD_OFFSET "thrOfs"
 
 #define CFG_VERSION "v"
 #define CFG_ENCODER_PPR "encPpr"
@@ -1472,6 +1473,14 @@ const char indexhtml[] PROGMEM = R"rawliteral(
                 <button type="button" class="control-button neutral control-y" data-control-action="89" hidden>Enable Y</button>
                 <button type="button" class="control-button neutral" data-control-action="79">Diameter</button>
               </div>
+              <details id="thread-offset">
+                <summary>Thread offset</summary>
+                <p>Moves the next threads this far towards the spindle, for example to widen a groove. Negative is away from it. Zero, the stops and the tool don't move. Only while stopped.</p>
+                <input type="number" id="thread-offset-value" step="0.001" value="0" aria-label="Thread offset">
+                <select id="thread-offset-unit" aria-label="Unit"><option value="10000">mm</option><option value="254000">in</option></select>
+                <button type="button" id="thread-offset-set">Set</button>
+                <span id="thread-offset-status" role="status" aria-live="polite"></span>
+              </details>
             </section>
 
             <section class="panel control-panel" data-control-panel="modes">
@@ -2882,6 +2891,37 @@ const char indexhtml[] PROGMEM = R"rawliteral(
       if (controlStatusPanel) controlStatusPanel.classList.toggle('control-y-active', showY);
     }
 
+    const threadOffset = document.getElementById('thread-offset');
+    const threadOffsetValue = document.getElementById('thread-offset-value');
+    const threadOffsetUnit = document.getElementById('thread-offset-unit');
+    const threadOffsetStatus = document.getElementById('thread-offset-status');
+    let threadOffsetDu = 0;
+
+    function showThreadOffset() {
+      threadOffsetValue.value = (threadOffsetDu / Number(threadOffsetUnit.value)).toFixed(3);
+    }
+
+    function requestThreadOffset(options, message) {
+      threadOffsetStatus.textContent = '';
+      fetch('/thread-offset', options)
+        .then(response => response.text().then(text => {
+          if (!response.ok) throw new Error(text);
+          threadOffsetDu = Number(text);
+          showThreadOffset();
+          threadOffsetStatus.textContent = message;
+        }))
+        .catch(error => { threadOffsetStatus.textContent = error.message; });
+    }
+
+    threadOffset.addEventListener('toggle', () => {
+      if (threadOffset.open) requestThreadOffset({ cache: 'no-store' }, '');
+    });
+    threadOffsetUnit.addEventListener('change', showThreadOffset);
+    document.getElementById('thread-offset-set').addEventListener('click', () => {
+      const du = Math.round(Number(threadOffsetValue.value) * Number(threadOffsetUnit.value));
+      requestThreadOffset({ method: 'POST', body: new URLSearchParams({ du: String(du) }) }, 'Set');
+    });
+
     function parseStatusValue(data, key) {
       const prefix = key + '=';
       const line = data.split('\n').find(l => l.startsWith(prefix));
@@ -3991,6 +4031,9 @@ int savedTurnPasses = 0; // value of turnPasses saved in Preferences
 long setupIndex = 0; // Index of automation setup step
 bool auxForward = true; // True for external, false for internal thread
 bool savedAuxForward = false; // value of auxForward saved in Preferences
+
+long threadOffsetDu = 0; // Moves threads towards the spindle, for example to widen a groove
+long savedThreadOffsetDu = 0;
 
 long opIndex = 0; // Index of an automation operation
 bool opIndexAdvanceFlag = false; // Whether user requested to move to the next pass
@@ -5298,6 +5341,52 @@ void handleGcodeRemove() {
   }
 }
 
+long threadOffsetSteps() {
+  return lround(threadOffsetDu * double(z.motorSteps) / z.screwPitch);
+}
+
+// Moves threads this far from where they would be cut without an offset. Negative is away
+// from the spindle. Threads are tied to posGlobal, so changing it moves them along Z. The
+// tool, zero and the stops stay where they are. Returns why it can't, or nullptr.
+const char* setThreadOffset(long du) {
+  if (dupr != 0 && labs(du) >= labs(dupr)) return "The offset must be less than the pitch";
+  if (xSemaphoreTake(motionMutex, 100) != pdTRUE) return "Busy, try again";
+  const char* error = nullptr;
+  if (isOn || setupIndex != 0 || (nextIsOnFlag && nextIsOn)) {
+    error = "Stop the operation first";
+  } else if (z.movingManually || xSemaphoreTake(z.mutex, 10) != pdTRUE) {
+    error = "Z is moving";
+  } else {
+    if (z.pendingPos == 0) {
+      z.posGlobal += threadOffsetSteps();
+      threadOffsetDu = du;
+      z.posGlobal -= threadOffsetSteps();
+    } else {
+      error = "Z is moving";
+    }
+    xSemaphoreGive(z.mutex);
+  }
+  xSemaphoreGive(motionMutex);
+  return error;
+}
+
+// In deci-microns, like the settings.
+void handleThreadOffsetGet() {
+  server.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+  server.send(200, "text/plain", String(threadOffsetDu));
+}
+
+void handleThreadOffsetSet() {
+  long du;
+  if (!parseLongValue(server.arg("du"), &du)) {
+    server.send(400, "text/plain", "Enter a number");
+    return;
+  }
+  const char* error = setThreadOffset(du);
+  if (error) server.send(409, "text/plain", error);
+  else handleThreadOffsetGet();
+}
+
 bool machineConfigChangeBlocked() {
   return isOn || tftUploadActive || firmwareUploadActive || firmwareUploadRestartPending || configRestartPending;
 }
@@ -5785,6 +5874,8 @@ void registerWebRoutes() {
   server.on("/wifi/reset", HTTP_POST, handleWifiReset);
   server.on("/tft/upload", HTTP_POST, handleTftUploadResult, handleTftUpload);
   server.on("/firmware/upload", HTTP_POST, handleFirmwareUploadResult, handleFirmwareUpload);
+  server.on("/thread-offset", HTTP_GET, handleThreadOffsetGet);
+  server.on("/thread-offset", HTTP_POST, handleThreadOffsetSet);
   server.on("/status", HTTP_GET, handleStatus);
 }
 
@@ -6648,7 +6739,7 @@ bool saveIfChanged() {
       spindlePos == savedSpindlePos && spindlePosAvg == savedSpindlePosAvg && spindlePosSync == savedSpindlePosSync && savedSpindlePosGlobal == spindlePosGlobal && showAngle == savedShowAngle && showTacho == savedShowTacho && moveStep == savedMoveStep &&
       mode == savedMode && measure == savedMeasure && x.pos == x.savedPos && x.originPos == x.savedOriginPos && x.posGlobal == x.savedPosGlobal && x.motorPos == x.savedMotorPos && x.leftStop == x.savedLeftStop && x.rightStop == x.savedRightStop && x.disabled == x.savedDisabled &&
       y.pos == y.savedPos && y.originPos == y.savedOriginPos && y.posGlobal == y.savedPosGlobal && y.motorPos == y.savedMotorPos && y.leftStop == y.savedLeftStop && y.rightStop == y.savedRightStop && y.disabled == y.savedDisabled &&
-      coneRatio == savedConeRatio && turnPasses == savedTurnPasses && savedAuxForward == auxForward) return false;
+      coneRatio == savedConeRatio && turnPasses == savedTurnPasses && savedAuxForward == auxForward && savedThreadOffsetDu == threadOffsetDu) return false;
 
   Preferences pref;
   pref.begin(PREF_NAMESPACE);
@@ -6687,6 +6778,7 @@ bool saveIfChanged() {
   if (coneRatio != savedConeRatio) pref.putFloat(PREF_CONE_RATIO, savedConeRatio = coneRatio);
   if (turnPasses != savedTurnPasses) pref.putInt(PREF_TURN_PASSES, savedTurnPasses = turnPasses);
   if (auxForward != savedAuxForward) pref.putBool(PREF_AUX_FORWARD, savedAuxForward = auxForward);
+  if (threadOffsetDu != savedThreadOffsetDu) pref.putLong(PREF_THREAD_OFFSET, savedThreadOffsetDu = threadOffsetDu);
   pref.end();
   return true;
 }
@@ -8269,6 +8361,7 @@ void reset() {
   showAngle = false;
   setConeRatio(1);
   auxForward = true;
+  threadOffsetDu = 0; // posGlobal is 0 too.
 }
 
 long normalizePitch(long pitch) {
@@ -9767,6 +9860,7 @@ void setup() {
   savedConeRatio = coneRatio = pref.getFloat(PREF_CONE_RATIO, coneRatio);
   savedTurnPasses = turnPasses = pref.getInt(PREF_TURN_PASSES, turnPasses);
   savedAuxForward = auxForward = pref.getBool(PREF_AUX_FORWARD, true);
+  savedThreadOffsetDu = threadOffsetDu = pref.getLong(PREF_THREAD_OFFSET, 0);
   pref.end();
 
   if (!z.needsRest && !z.disabled) digitalWrite(z.ena, z.invertEnable ? LOW : HIGH);
