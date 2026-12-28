@@ -1,0 +1,64 @@
+# Before this branch is published
+
+**All steps have to come from the hardware, in every mode and on every axis, with the old
+stepping removed.** Now this branch only makes that possible: a mode uses it when it moves its
+axes with `axis_motion.h`. The others still step from `loop()` or a timer.
+
+## Modes and moves
+
+A box is checked when nothing in it uses `stepTo()`, `stepToContinuous()`, `stepToFinal()`,
+`pendingPos` or the timer any more, and it has been tried on a lathe.
+
+- [ ] TURN, FACE and THREAD, straight and tapered. All are `modeTurn()`
+- [ ] CUT
+- [ ] SLOT
+- [ ] GEAR and XGEAR
+- [ ] CONE
+- [ ] ELLIPSE
+- [ ] ASYNC, steps from a timer
+- [ ] Y mode, steps from a timer
+- [ ] Joystick mode
+- [ ] G-code: G0 and G1, and G32
+- [ ] Jogging with the arrows, continuous and in steps
+- [ ] Handwheels and the joystick outside of its mode
+- [ ] Distances typed on the keypad
+
+This branch does all of it by itself, for the modes that `main` has. `threading-v2` and `diamond`
+aren't part of it, and need no change: they only use `axis_motion.h`, so they step the old way
+without this branch and with the hardware when both are merged. Keep it that way:
+
+- [ ] `threading-v2` and `diamond` compile and work with this branch after the old stepping is
+      removed. `thread-offset` looks at `pendingPos`, so it needs another way to see that Z rests
+
+## What `axis_motion.h` still needs for them
+
+- [ ] A speed for each move, for ASYNC, jogging, the joystick and G-code
+- [ ] Following the spindle backwards, for GEAR
+- [ ] Z and X in proportion, for CONE, tapered threads, ELLIPSE and G1
+- [ ] Moves that join without a stop between them, for the joystick, handwheels and ELLIPSE
+- [ ] The Y axis. Only Z and X have an owner in `axisOwnerIndex()`. Each axis also needs one of
+      the four pulse counters to count its real steps. The spindle, Z, X and the Z handwheel use
+      all four
+
+These belong in `axis-motion`, not here, so that the modes don't depend on this branch. That goes
+for the queue of moves too: taking moves, how fast to go from one into the next, and always
+keeping room to stop by the end of the last one. The stock version has to run it as well. This
+branch only makes the steps for it, without a gap between moves.
+
+## Then remove
+
+- [ ] `moveAxis()`, `stepTo()`, `stepToContinuous()` and `stepToFinal()`
+- [ ] `onAsyncTimer()` and its timer
+- [ ] `pendingPos` and the rest of `Axis` that only the old stepping used
+- [ ] `isAxisOwned()` and the other checks that keep the two apart
+- [ ] "All other modes are unchanged" in the README
+
+## Check
+
+- [ ] `Step pulses` in the Machine Config on two bench boards: 10 + 4 us at 70000 steps/s, 5 + 5 us at
+      100000 and 2.5 + 2.5 us at 200000. No axis stops because a renewal couldn't be proven, and all
+      steps are counted. Raise `minPulse` in `worker.h` if the shortest don't pass
+- [ ] This finds nothing in `h5.ino`:
+      `grep -nE 'moveAxis|stepTo(Continuous|Final)?\(|onAsyncTimer|pendingPos' h5/h5.ino`
+- [ ] Stops, emergency stop, off, and zeroing in every mode, on a lathe
+- [ ] It compiles alone and fits the default firmware space

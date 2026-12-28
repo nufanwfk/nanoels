@@ -1,0 +1,356 @@
+#pragma once
+// The motion controller: one axis, one finite move, any mode. Included only by
+// the motion worker, inside an unnamed namespace.
+//
+// A following move starts at the spindle angle the planner chose. From then on
+// one rule sets the speed, for getting onto the line and staying there:
+//   speed = spindle-matched speed + catch-up speed
+enum class MotionStage { Idle, Waiting, Single, Running, Draining, Withdrawing, Complete, Fault };
+struct MotionState {
+ MotionStage state=MotionStage::Idle;
+ // Slowest continuous speed, and its period. Below that the worker times each step.
+ uint32_t runRate=0,runPeriod=0;
+ float pace=0; // speed of single steps
+ int64_t lastControlUs=0,lastSingleUs=0;
+ float feed=0,feedAccel=0;
+ int64_t launchCount=0;
+ bool begun=false,withdrawn=false,slowing=false,launchArmed=false,launched=false;
+ bool ending=false; // slowing for the end harder than the usual limit
+ const char* failure=nullptr;
+};
+struct MotionAxis:MotionState {
+ using State=MotionStage;
+ static constexpr uint32_t controlUs=3000,horizonUs=750,clockHz=40000000;
+ static constexpr uint32_t minRunRate=1400; // puts at least one step in every grant
+ static constexpr float reserveFactor=CatchUp::reserveFactor;
+ uint32_t lowTicks=0,gapTicks=0; // of each step, for all moves
+ Move move{};
+ Spec spec{};
+ Axis axis{};
+ MotionAxis()=default;
+ MotionAxis(const MotionAxis&)=delete;
+ MotionAxis& operator=(const MotionAxis&)=delete;
+
+ bool fail(const char* why){
+   if(!failure)failure=why;
+   // No renewal or restart after a fault. A grant already made is finite.
+   state=State::Fault;return false;
+ }
+ // The hardware is attached. Take a new move once the last one is finished.
+ IRAM_ATTR bool begin(const Move& m){
+   if((state!=State::Idle&&state!=State::Complete)||begun||!m.valid())return false;
+   static_cast<MotionState&>(*this)=MotionState{};
+   const unsigned index=axis.i;
+   move=m;pace=m.startRate;
+   if(move.endDeceleration<move.deceleration)move.endDeceleration=move.deceleration;
+   runRate=m.startRate>minRunRate?m.startRate:minRunRate;runPeriod=period(runRate,clockHz);
+   if(runPeriod<lowTicks+gapTicks||runPeriod>horizonUs*(clockHz/1000000))return fail("START_RATE");
+   spec=Spec{horizonUs,clockHz,lowTicks,{},{},{},{},{}};
+   spec.target[index]=m.motor.target;spec.maxRate[index]=m.maxRate>runRate?m.maxRate:runRate;spec.startRate[index]=runRate;
+   spec.accel[index]=m.acceleration;spec.decel[index]=m.deceleration;
+   if(!axis.rearm(spec))return fail(axis.reason);
+   begun=true;state=State::Waiting;return true;
+ }
+ IRAM_ATTR bool terminalExact()const{
+   return begun&&!axis.running&&axis.pcStarted&&axis.total==axis.terminalCount&&
+     axis.total==axis.lookaheadEnd()&&axis.readCounter()==int(axis.total)&&axis.high();
+ }
+ IRAM_ATTR bool observe(){
+   if(!begun||state==State::Idle)return false;
+   if(axis.running&&!axis.finishIfEnded())return fail(axis.reason);
+   if(axis.running||state==State::Waiting||state==State::Complete)return state!=State::Fault;
+   return ended();
+ }
+ // The output has stopped. Decide whether that was planned.
+ IRAM_ATTR bool ended(){
+   if(state==State::Fault)return false;
+   if(!terminalExact())return fail("TERMINAL_COUNT");
+   if(axis.total==axis.target()&&(!withdrawn||slowing)&&state!=State::Withdrawing){
+     // The last step must be at a speed the axis can stop from, give or take 3 steps.
+     const float last=state==State::Single?pace:float(clockHz)/float(axis.p),start=float(move.startRate);
+     if(!slowing&&!deadStop()&&last>1.1f*start+20.f&&last*last>start*start+6.f*float(move.endDeceleration))return fail("END_SPEED");
+     state=State::Complete;
+   }else if(state==State::Withdrawing){state=State::Complete;}
+   else if(state==State::Single){state=State::Waiting;}
+   else if(state==State::Draining){state=State::Waiting;pace=float(runRate);lastSingleUs=axis.lastEnd;}
+   else{++axis.underruns;return fail("UNEXPECTED_UNDERRUN");}
+   return true;
+ }
+ IRAM_ATTR int64_t refillLead(int64_t now)const{
+   return state==State::Running?axis.refillOrderLead(now):INT64_MAX;
+ }
+ // Only after STOP, heartbeat and spindle checks on this wake.
+ IRAM_ATTR bool renew(int64_t wakeAt){
+   if(state!=State::Running)return state!=State::Fault;
+   if(!axis.running)return fail("NOT_RUNNING");
+   if(!axis.service(esp_timer_get_time(),wakeAt))return fail(axis.reason);
+   if(axis.guardRefusals||axis.maxEdgeExcess||axis.accelViolations)return fail("EXECUTOR_GATE");
+   return true;
+ }
+ __attribute__((always_inline)) double travelAt(double count)const{
+   return (count-double(launchCount))*move.stepsPerCount+move.lineTravel;
+ }
+ // True once the spindle has passed the launch angle. If that pass was more
+ // than 1 ms and more than a count ago, wait for the next one.
+ IRAM_ATTR bool launch(const SpindleTracker& spindle,int64_t now){
+   if(launched)return true;
+   const double count=spindle.predict(now*10);
+   if(!launchArmed){
+     const int64_t turn=move.countsPerTurn,next=int64_t(count)+1-int64_t(move.launchAngle);
+     launchCount=int64_t(move.launchAngle)+(next>0?(next+turn-1)/turn:next/turn)*turn;
+     launchArmed=true;
+   }
+   if(count<double(launchCount))return false;
+   const double late=spindle.rate(now*10)*.001;
+   if(count-double(launchCount)>(late>1.?late:1.)){launchCount+=move.countsPerTurn;return false;}
+   launched=true;return true;
+ }
+ IRAM_ATTR bool deadStop()const{return move.endDeceleration==Move::deadStop;}
+ // Fastest speed from which the axis can still slow to its start speed by the
+ // end, allowing for one control interval and the steps already granted.
+ IRAM_ATTR float endSpeed(float speed)const{
+   if(deadStop())return float(move.maxRate);
+   const uint32_t ahead=uint32_t(speed*float(controlUs+horizonUs)*1.e-6f)+3;
+   const uint32_t left=axis.target()-axis.total;
+   const float room=left>ahead?float(left-ahead):0.f;
+   if(!(room>0))return float(move.startRate);
+   const float limit=CatchUp::root(float(move.startRate)*move.startRate+2.f*reserveFactor*float(move.endDeceleration)*room);
+   return limit>float(move.startRate)?limit:float(move.startRate);
+ }
+ // Faster than it can stop from at once.
+ IRAM_ATTR bool fast()const{return state==State::Running&&(axis.p<runPeriod||runRate>move.startRate);}
+ IRAM_ATTR bool control(const SpindleTracker& spindle,int64_t now){
+   if(state==State::Complete||state==State::Withdrawing||state==State::Draining||state==State::Single)return true;
+   if(state==State::Fault||state==State::Idle)return false;
+   const bool running=state==State::Running;
+   if(running&&slowing){
+     if(axis.p<runPeriod)return axis.setTrackingGoal(runPeriod,now)||fail(axis.reason);
+     if(runRate==move.startRate)return withdraw();
+     return drain();
+   }
+   // Between single steps there is time to look on every wake.
+   if(running&&now-lastControlUs<controlUs)return true;
+   lastControlUs=now;
+   float desired=float(move.maxRate),error=0;
+   if(move.follow&&!slowing){
+     if(!spindle.ready||spindle.fault)return fail("NO_SPINDLE_MODEL");
+     const int64_t at=running?(axis.pcReadBefore+axis.pcReadAfter)/2:now;
+     feed=float(spindle.rate(now*10)*move.stepsPerCount);
+     feedAccel=float(spindle.accel(now*10)*move.stepsPerCount);
+     if(!(feed>=0))return fail("SPINDLE_DIRECTION");
+     if(!launch(spindle,now))return true;
+     error=float(travelAt(spindle.predict(at*10))-double(running?axis.observedTotal:axis.total));
+     desired=feed+CatchUp::speed(error,float(move.acceleration),float(move.deceleration),feedAccel);
+     // Once started, keep moving: at least the start speed, unless the spindle
+     // itself is slower than that.
+     const float least=feed>=float(move.startRate)?float(move.startRate):0.f;
+     if(desired<least)desired=least;
+     if(desired>float(move.maxRate))desired=float(move.maxRate);
+   }
+   if(slowing)desired=float(move.startRate);
+   const float current=axis.running?float(clockHz)/float(axis.p):pace;
+   // Fastest it could be going before the next adjustment.
+   float soon=current+float(move.acceleration)*(controlUs*1.e-6f);
+   if(soon>desired)soon=desired;
+   const float end=endSpeed(current>soon?current:soon);
+   if(desired>end){
+     desired=end;
+     // From here on it only gets slower, so the higher limit can stay.
+     if(!ending&&move.endDeceleration>move.deceleration){ending=true;spec.decel[axis.i]=move.endDeceleration;}
+   }
+   if(running){
+     // Too slow for continuous steps: slow to the lowest continuous speed and drain.
+     const float stay=runRate>move.startRate?.95f:.8f;
+     if(desired<stay*float(runRate)&&axis.p>=runPeriod)return drain();
+     const uint32_t fastest=(clockHz+move.maxRate-1)/move.maxRate;
+     uint32_t goal=desired>float(runRate)?uint32_t(float(clockHz)/desired+.5f):runPeriod;
+     if(goal<fastest)goal=fastest;
+     if(goal>runPeriod)goal=runPeriod;
+     return axis.setTrackingGoal(goal,now)||fail(axis.reason);
+   }
+   if(slowing&&pace<=float(move.startRate))return withdraw();
+   return step(desired,error,now);
+ }
+ // Not running: start running, or make one step if it is time for it.
+ IRAM_ATTR bool step(float desired,float error,int64_t now){
+   const float lowest=float(move.startRate);
+   const bool owed=desired>=lowest;
+   if(!owed&&!(move.follow&&error>=1.f))return true;
+   // Each step may change the speed by what the axis can do over one step.
+   const float faster=2.f*float(move.acceleration),slower=2.f*float(ending?move.endDeceleration:move.deceleration);
+   if(!axis.starts||float(now-lastSingleUs)*lowest>2.e6f)pace=lowest; // at rest
+   float next=owed?desired:lowest;
+   const float up=CatchUp::root(pace*pace+faster);
+   const float down=pace*pace>slower+lowest*lowest?CatchUp::root(pace*pace-slower):lowest;
+   if(!axis.starts)next=lowest;
+   else if(next>up)next=up;
+   else if(next<down)next=down;
+   const int64_t gap=int64_t(1.e6f/next);
+   // Nearest wake.
+   if(axis.starts&&now+50<lastSingleUs+gap)return true;
+   if(owed&&desired>=float(runRate)&&next>=.99f*float(runRate)){
+     if(!axis.start(now,true))return fail(axis.reason);
+     state=State::Running;return true;
+   }
+   // Keep the rhythm, so that the 100 us wakes average out.
+   const int64_t due=lastSingleUs+gap;
+   lastSingleUs=axis.starts&&now-due<200?due:now;pace=next;
+   if(!axis.start(now,true,true))return fail(axis.reason);
+   state=State::Single;return true;
+ }
+ IRAM_ATTR bool drain(){
+   if(!axis.shorten())return fail(axis.reason);
+   state=State::Draining;return true;
+ }
+ // Planner's controlled stop: slow at the axis limit, never past `boundary`.
+ IRAM_ATTR bool slowWithin(uint32_t boundary){
+   if(slowing)return true;
+   if(!boundary||boundary>=move.motor.target||axis.lookaheadEnd()>boundary)return fail("STOP_BOUNDARY");
+   if(state!=State::Running&&(!axis.starts||runRate==move.startRate))return withdraw();
+   slowing=withdrawn=true;spec.target[axis.i]=boundary;return true;
+ }
+ // Stop renewing. At most the steps already granted still come out.
+ IRAM_ATTR bool withdraw(){
+   withdrawn=true;
+   if(state==State::Complete)return true;
+   if(!begun)return fail("WITHDRAW_NO_AXIS");
+   if(axis.running&&!axis.shorten())return fail(axis.reason);
+   state=State::Withdrawing;
+   if(!axis.running){
+     if(axis.starts&&!terminalExact())return fail("TERMINAL_COUNT");
+     state=State::Complete;
+   }
+   return true;
+ }
+ // The exact count is confirmed and the axis can take another move.
+ IRAM_ATTR bool finishVerified(){
+   if(state!=State::Complete||!begun||(axis.starts&&!terminalExact()))return false;
+   begun=false;return !axis.failed;
+ }
+};
+
+// Runs both axes from one 100 us wake: count, check permission, renew, then
+// adjust speed. An axis can take a new move while the other one runs. Nothing
+// here depends on the mode or takes an H5 lock.
+struct MotionService {
+ struct Channel {
+   MotionAxis* motion=nullptr;
+   CommandSlot* slot=nullptr;
+   int64_t lastReportUs=0,quietSince=0;
+   bool draining=false,done=false,settled=false;
+   const char* fault=nullptr;
+ };
+ Channel channels[2]{};
+ SpindleTracker& spindle;
+ int64_t lastFitUs=0;
+ bool stopping=false;
+ const std::atomic<bool>& edges; // whether encoder edges are timed
+ MotionService(SpindleTracker& s,const std::atomic<bool>& e):spindle(s),edges(e){}
+ IRAM_ATTR bool bind(unsigned index,MotionAxis& m,CommandSlot& slot){
+   if(index>=2||channels[index].motion||stopping||slot.state.load(std::memory_order_acquire)!=CommandSlot::Owned||
+      m.axis.i!=index||m.state!=MotionAxis::State::Waiting)return false;
+   channels[index].motion=&m;channels[index].slot=&slot;return true;
+ }
+ // Forget a finished move so the axis can be bound again.
+ IRAM_ATTR void clear(unsigned index){channels[index]=Channel{};}
+ IRAM_ATTR bool idle()const{return !channels[0].motion&&!channels[1].motion;}
+ IRAM_ATTR bool active(const Channel& c)const{return c.motion&&!c.done;}
+ void cancelAll(const char* reason,bool fault){
+   stopping=true;
+   for(auto& c:channels)if(active(c)){
+     if(fault&&!c.fault)c.fault=reason;
+     c.slot->withdraw();
+     if(!c.draining){
+       c.draining=true;
+       if(!c.motion->withdraw()&&!c.fault)c.fault=c.motion->failure;
+     }
+   }
+ }
+ // STOP and the main-loop heartbeat gate every renewal of every move.
+ IRAM_ATTR bool permitted(const Channel& c)const{
+   return c.draining||c.motion->state==MotionAxis::State::Complete||c.slot->validLease(uint32_t(esp_timer_get_time()));
+ }
+ IRAM_ATTR CommandSlot::Progress progress(const Channel& c)const{
+   const auto& a=c.motion->axis;const Move& m=c.motion->move;
+   // Nothing reads the counter while the axis waits at rest, but its position
+   // is exact, so the report is as of now.
+   const int64_t rest=a.running?0:esp_timer_get_time();
+   CommandSlot::Progress p{a.lookaheadEnd(),a.total,c.motion->state==MotionAxis::State::Running?(a.s->clock+a.p/2)/a.p:uint32_t(c.motion->pace),
+     uint32_t(rest?rest:a.pcReadAfter),a.terminalCount,false,false,c.motion->withdrawn};
+   if(m.follow&&spindle.ready&&!spindle.fault&&a.starts&&a.pcReadAfter>=a.pcReadBefore){
+     const float error=float(c.motion->travelAt(spindle.predict((rest?rest:(a.pcReadBefore+a.pcReadAfter)/2)*10))-double(rest?a.total:a.observedTotal));
+     if(error>-1.e6f&&error<1.e6f&&c.motion->feed>0){
+       p.lineErrorMilli=int32_t(error*1000.f);p.feed=uint32_t(c.motion->feed+.5f);p.following=true;
+     }
+   }
+   return p;
+ }
+ IRAM_ATTR void settle(Channel& c,int64_t now){
+   auto& m=*c.motion;
+   // Require an independent, stable count and idle output before hand-back.
+   if(!m.terminalExact()&&m.axis.starts){c.fault="QUIET_COUNT";m.fail(c.fault);c.slot->withdraw();return;}
+   if(!c.quietSince){c.quietSince=now;return;}
+   if(now-c.quietSince<10000)return;
+   auto p=progress(c);p.idle=true;
+   if(!m.finishVerified()){c.fault="FINISH";m.fail(c.fault);c.slot->withdraw();return;}
+   p.settled=c.settled=true;
+   // The count is exact even if the move was cut short. The planner sees where it ended.
+   if(!c.slot->finish(p,m.failure!=nullptr)){c.slot->reason.store(m.failure?m.failure:"HANDOFF");if(!c.fault)c.fault="HANDOFF";}
+   c.done=true;
+ }
+ // Returns true when every bound move is finished.
+ IRAM_ATTR bool wake(int64_t wakeAt,bool stop){
+   bool any=false,follow=false,fast=false;
+   for(auto& c:channels)if(active(c)){
+     any=true;follow|=c.motion->move.follow&&c.motion->state!=MotionAxis::State::Complete;
+     fast|=c.motion->move.follow&&c.motion->fast();
+     if(!c.motion->observe()&&!c.draining){cancelAll(c.motion->failure,true);break;}
+   }
+   if(!any)return true;
+   bool requested=false;
+   for(const auto& c:channels)if(active(c)&&c.slot->stopRequested.load(std::memory_order_acquire))requested=true;
+   if(stop||requested)cancelAll(stop?"STOP":"WITHDRAW",false);
+   // Only a move that follows the spindle depends on it.
+   if(!spindle.observe(esp_timer_get_time(),edges.load(std::memory_order_acquire),fast&&!stopping)&&follow&&!stopping)
+     cancelAll(spindle.fault?spindle.fault:"SPINDLE",true);
+   if(!stopping){
+     unsigned first=0;const int64_t now=esp_timer_get_time();
+     if(active(channels[1])&&(!active(channels[0])||
+       channels[1].motion->refillLead(now)<channels[0].motion->refillLead(now)))first=1;
+     for(unsigned n=0;n<2;++n){
+       auto& c=channels[(first+n)&1U];if(!active(c))continue;
+       if(!permitted(c)){cancelAll("HEARTBEAT",true);break;}
+       const uint32_t boundary=c.slot->brakeBoundary.load(std::memory_order_acquire);
+       if(boundary&&!c.motion->slowWithin(boundary)){cancelAll(c.motion->failure,true);break;}
+       if(!c.motion->renew(wakeAt)){cancelAll(c.motion->failure,true);break;}
+     }
+   }
+   if(!stopping){
+     const int64_t now=esp_timer_get_time();
+     if(!lastFitUs||now-lastFitUs>=MotionAxis::controlUs){
+       lastFitUs=now;
+       if(!spindle.fit()&&follow)cancelAll("NO_SPINDLE_MODEL",true);
+     }
+     for(auto& c:channels)if(active(c)&&!stopping){
+       if(!permitted(c)){cancelAll("HEARTBEAT",true);break;}
+       if(!c.motion->control(spindle,esp_timer_get_time()))cancelAll(c.motion->failure,true);
+     }
+   }
+   bool finished=true;
+   for(auto& c:channels)if(active(c)){
+     const int64_t now=esp_timer_get_time();
+     if(c.motion->state==MotionAxis::State::Fault){
+       // Stays exclusively owned. Never guess a position.
+       if(!c.motion->axis.running||!c.motion->axis.finishIfEnded()||!c.motion->axis.running){
+         if(c.motion->failure)c.slot->reason.store(c.motion->failure);
+         c.slot->withdraw();c.slot->state.store(CommandSlot::Faulted,std::memory_order_release);c.done=true;
+       }
+     }else{
+       if(!c.lastReportUs||now-c.lastReportUs>=MotionAxis::controlUs){c.slot->report(progress(c));c.lastReportUs=now;}
+       if(c.motion->state==MotionAxis::State::Complete)settle(c,now);
+     }
+     finished&=c.done;
+   }
+   return finished;
+ }
+};

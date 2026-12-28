@@ -62,6 +62,11 @@ long BACKLASH_DU_X = DEFAULT_BACKLASH_DU_X;
 const char NAME_X = 'X'; // Text shown on screen before axis position value, GCode axis name
 
 // Manual stepping with left/right/up/down buttons. Used when the selected move step should not be continuous.
+const long DEFAULT_STEP_PULSE_WIDTH = 100; // Low part of a hardware-timed step, tenths of a microsecond
+const long DEFAULT_STEP_PULSE_GAP = 40; // Shortest high part between two of them, tenths of a microsecond
+long STEP_PULSE_WIDTH = DEFAULT_STEP_PULSE_WIDTH;
+long STEP_PULSE_GAP = DEFAULT_STEP_PULSE_GAP;
+
 const long DEFAULT_STEP_TIME_MS = 500; // Time in milliseconds it should take to make 1 manual step.
 const long DEFAULT_DELAY_BETWEEN_STEPS_MS = 80; // Time in milliseconds to wait between steps.
 const bool DEFAULT_ENABLE_CONTINUOUS_MOVE = true; // If true, move buttons use continuous motion for the default step.
@@ -440,6 +445,8 @@ const int KEYBOARD_BINDING_COUNT = sizeof(keyboardBindings) / sizeof(keyboardBin
 #define CFG_NEEDS_REST_X "xRest"
 #define CFG_MAX_TRAVEL_MM_X "xTravel"
 #define CFG_BACKLASH_DU_X "xBacklash"
+#define CFG_STEP_PULSE_WIDTH "stepPulse"
+#define CFG_STEP_PULSE_GAP "stepGap"
 #define CFG_STEP_TIME_MS "stepMs"
 #define CFG_DELAY_BETWEEN_STEPS_MS "stepDelay"
 #define CFG_ENABLE_CONTINUOUS_MOVE "contStep"
@@ -521,6 +528,7 @@ const int KEYBOARD_BINDING_COUNT = sizeof(keyboardBindings) / sizeof(keyboardBin
 #define ESTOP_MARK_ORIGIN 3
 #define ESTOP_ON_OFF 4
 #define ESTOP_OFF_MANUAL_MOVE 5
+#define ESTOP_MOTION 6
 
 #define TIMER_FREQ 1000000 // 1MHz async timer frequency
 
@@ -539,6 +547,8 @@ struct CircleBuffer {
   size_t size;
 };
 
+#include "motion/flash_gate.h"
+#include "motion/worker.h"
 #include <FS.h>
 #include <LittleFS.h>
 #include <WiFi.h>
@@ -1881,6 +1891,13 @@ constexpr char indexhtml[] PROGMEM = R"rawliteral(
           { key: 'xInvert', label: 'Invert direction', type: 'checkbox', help: 'Toggle if the X axis moves opposite to the screen or keyboard direction.' },
           { key: 'xInvertEnable', label: 'Invert enable', type: 'checkbox', help: 'Toggle only when the stepper driver enable input works backwards.' },
           { key: 'xNeedsRest', label: 'Needs rest', type: 'checkbox', help: 'Enable if the driver should be powered only during movement. Leave off when X must hold position while idle.' }
+        ]
+      },
+      {
+        title: 'Step pulses',
+        fields: [
+          { key: 'stepPulseWidth', label: 'Pulse width', unit: 'us', min: 2.5, max: 20, step: 0.1, firmwareScale: 10, help: 'How long the step signal is low for each step on Z and X. The manual of the step driver has the minimum. Modes that make their steps without the hardware use 10 us.' },
+          { key: 'stepPulseGap', label: 'Pulse gap', unit: 'us', min: 2.5, max: 20, step: 0.1, firmwareScale: 10, help: 'Shortest time that the step signal is high between two steps. Width and gap together limit the speed of Z and X: 10 + 4 us allows 71428 steps/s, 5 + 5 us 100000. The manual speeds are lowered to this limit.' }
         ]
       },
       {
@@ -4237,6 +4254,8 @@ void setMachineConfigDefaults() {
   NEEDS_REST_X = DEFAULT_NEEDS_REST_X;
   MAX_TRAVEL_MM_X = DEFAULT_MAX_TRAVEL_MM_X;
   BACKLASH_DU_X = DEFAULT_BACKLASH_DU_X;
+  STEP_PULSE_WIDTH = DEFAULT_STEP_PULSE_WIDTH;
+  STEP_PULSE_GAP = DEFAULT_STEP_PULSE_GAP;
   STEP_TIME_MS = DEFAULT_STEP_TIME_MS;
   DELAY_BETWEEN_STEPS_MS = DEFAULT_DELAY_BETWEEN_STEPS_MS;
   ENABLE_CONTINUOUS_MOVE = DEFAULT_ENABLE_CONTINUOUS_MOVE;
@@ -4304,6 +4323,12 @@ void normalizeMachineConfig() {
   SPEED_MANUAL_MOVE_X = clampLongValue(SPEED_MANUAL_MOVE_X, 1, 1000000);
   MAX_TRAVEL_MM_X = clampLongValue(MAX_TRAVEL_MM_X, 1, 10000);
   BACKLASH_DU_X = clampLongValue(BACKLASH_DU_X, 0, 10000000);
+  STEP_PULSE_WIDTH = clampLongValue(STEP_PULSE_WIDTH, motion::minPulse, motion::maxPulse);
+  STEP_PULSE_GAP = clampLongValue(STEP_PULSE_GAP, motion::minPulse, motion::maxPulse);
+  // A higher speed can't be reached. The modes must not count on it.
+  const long maxSpeed = motion::maxStepRate(STEP_PULSE_WIDTH, STEP_PULSE_GAP);
+  SPEED_MANUAL_MOVE_Z = min(SPEED_MANUAL_MOVE_Z, maxSpeed);
+  SPEED_MANUAL_MOVE_X = min(SPEED_MANUAL_MOVE_X, maxSpeed);
   STEP_TIME_MS = clampLongValue(STEP_TIME_MS, 1, 10000);
   DELAY_BETWEEN_STEPS_MS = clampLongValue(DELAY_BETWEEN_STEPS_MS, 0, 10000);
   SPRING_PASSES = clampLongValue(SPRING_PASSES, 0, PASSES_MAX);
@@ -4366,6 +4391,8 @@ void loadMachineConfig() {
   NEEDS_REST_X = cfg.getBool(CFG_NEEDS_REST_X, NEEDS_REST_X);
   MAX_TRAVEL_MM_X = cfg.getLong(CFG_MAX_TRAVEL_MM_X, MAX_TRAVEL_MM_X);
   BACKLASH_DU_X = cfg.getLong(CFG_BACKLASH_DU_X, BACKLASH_DU_X);
+  STEP_PULSE_WIDTH = cfg.getLong(CFG_STEP_PULSE_WIDTH, STEP_PULSE_WIDTH);
+  STEP_PULSE_GAP = cfg.getLong(CFG_STEP_PULSE_GAP, STEP_PULSE_GAP);
   STEP_TIME_MS = cfg.getLong(CFG_STEP_TIME_MS, STEP_TIME_MS);
   DELAY_BETWEEN_STEPS_MS = cfg.getLong(CFG_DELAY_BETWEEN_STEPS_MS, DELAY_BETWEEN_STEPS_MS);
   ENABLE_CONTINUOUS_MOVE = cfg.getBool(CFG_ENABLE_CONTINUOUS_MOVE, ENABLE_CONTINUOUS_MOVE);
@@ -4412,6 +4439,7 @@ void loadMachineConfig() {
 
 void saveMachineConfig() {
   normalizeMachineConfig();
+  FlashUse flash;
   Preferences cfg;
   cfg.begin(CONFIG_NAMESPACE);
   cfg.putInt(CFG_VERSION, CONFIG_VERSION);
@@ -4439,6 +4467,8 @@ void saveMachineConfig() {
   cfg.putBool(CFG_NEEDS_REST_X, NEEDS_REST_X);
   cfg.putLong(CFG_MAX_TRAVEL_MM_X, MAX_TRAVEL_MM_X);
   cfg.putLong(CFG_BACKLASH_DU_X, BACKLASH_DU_X);
+  cfg.putLong(CFG_STEP_PULSE_WIDTH, STEP_PULSE_WIDTH);
+  cfg.putLong(CFG_STEP_PULSE_GAP, STEP_PULSE_GAP);
   cfg.putLong(CFG_STEP_TIME_MS, STEP_TIME_MS);
   cfg.putLong(CFG_DELAY_BETWEEN_STEPS_MS, DELAY_BETWEEN_STEPS_MS);
   cfg.putBool(CFG_ENABLE_CONTINUOUS_MOVE, ENABLE_CONTINUOUS_MOVE);
@@ -4632,6 +4662,8 @@ bool readMachineConfigFromRequest(String* error) {
     readBoolConfigArg("xNeedsRest", &NEEDS_REST_X, error) &&
     readLongConfigArg("xMaxTravelMm", &MAX_TRAVEL_MM_X, 1, 10000, error) &&
     readLongConfigArg("xBacklashDu", &BACKLASH_DU_X, 0, 10000000, error) &&
+    readLongConfigArg("stepPulseWidth", &STEP_PULSE_WIDTH, motion::minPulse, motion::maxPulse, error) &&
+    readLongConfigArg("stepPulseGap", &STEP_PULSE_GAP, motion::minPulse, motion::maxPulse, error) &&
     readLongConfigArg("stepTimeMs", &STEP_TIME_MS, 1, 10000, error) &&
     readLongConfigArg("delayBetweenStepsMs", &DELAY_BETWEEN_STEPS_MS, 0, 10000, error) &&
     readBoolConfigArg("enableContinuousMove", &ENABLE_CONTINUOUS_MOVE, error) &&
@@ -4743,6 +4775,7 @@ bool validateKeyboardConfig(String* error) {
 }
 
 void saveKeyboardConfig() {
+  FlashUse flash;
   Preferences cfg;
   cfg.begin(KEYBOARD_CONFIG_NAMESPACE);
   cfg.putInt(KCFG_VERSION, KEYBOARD_CONFIG_VERSION);
@@ -5059,6 +5092,8 @@ String getMachineConfigResponse() {
   appendConfigLine(&response, "xNeedsRest", NEEDS_REST_X);
   appendConfigLine(&response, "xMaxTravelMm", MAX_TRAVEL_MM_X);
   appendConfigLine(&response, "xBacklashDu", BACKLASH_DU_X);
+  appendConfigLine(&response, "stepPulseWidth", STEP_PULSE_WIDTH);
+  appendConfigLine(&response, "stepPulseGap", STEP_PULSE_GAP);
   appendConfigLine(&response, "stepTimeMs", STEP_TIME_MS);
   appendConfigLine(&response, "delayBetweenStepsMs", DELAY_BETWEEN_STEPS_MS);
   appendConfigLine(&response, "enableContinuousMove", ENABLE_CONTINUOUS_MOVE);
@@ -5142,6 +5177,7 @@ void loadWifiConfig() {
 }
 
 void saveWifiConfig() {
+  FlashUse flash;
   Preferences cfg;
   cfg.begin(WIFI_CONFIG_NAMESPACE);
   cfg.putInt(WCFG_VERSION, WIFI_CONFIG_VERSION);
@@ -5286,6 +5322,7 @@ bool saveGcode() {
     return false;
   }
 
+  FlashUse flash;
   String filename = "/" + gcodeSaveName + ".gcode";
   File file = LittleFS.open(filename, "w");
   if (!file) {
@@ -5304,6 +5341,7 @@ bool saveGcode() {
 bool removeGcodeByName(const String& name) {
   if (name.length() == 0) return false;
 
+  FlashUse flash;
   String filename = "/" + name + ".gcode";
   if (!LittleFS.exists(filename)) {
     writeBuffer(&outBuffer, "error: file not found\n");
@@ -5321,6 +5359,7 @@ bool removeGcodeByName(const String& name) {
 }
 
 String readGcodeProgram(const String& name) {
+  FlashUse flash;
   String filename = "/" + name + ".gcode";
   File file = LittleFS.open(filename, "r");
   if (!file) {
@@ -5354,16 +5393,19 @@ void handleGcodeAdd() {
 
 void handleGcodeList() {
   String response = "";
-  File root = LittleFS.open("/");
-  if (root && root.isDirectory()) {
-    File file = root.openNextFile();
-    while (file) {
-      String filename = file.name();
-      if (filename.endsWith(".gcode")) {
-        response += filename.substring(0, filename.length() - 6) + "\n";
+  {
+    FlashUse flash;
+    File root = LittleFS.open("/");
+    if (root && root.isDirectory()) {
+      File file = root.openNextFile();
+      while (file) {
+        String filename = file.name();
+        if (filename.endsWith(".gcode")) {
+          response += filename.substring(0, filename.length() - 6) + "\n";
+        }
+        file.close();
+        file = root.openNextFile();
       }
-      file.close();
-      file = root.openNextFile();
     }
   }
   server.send(200, "text/plain", response);
@@ -5781,6 +5823,7 @@ bool startFirmwareUpload(size_t fileSize) {
   firmwareUploadReceivedSize = 0;
   firmwareUploadProgressPercent = 0;
 
+  FlashUse flash;
   if (!Update.begin(fileSize, U_FLASH)) {
     setFirmwareUploadError(String("error: firmware update could not start: ") + Update.errorString(), 500);
     firmwareUploadActive = false;
@@ -5790,6 +5833,7 @@ bool startFirmwareUpload(size_t fileSize) {
 }
 
 bool writeFirmwareUploadData(const byte* data, size_t length) {
+  FlashUse flash;
   size_t written = Update.write((uint8_t*)data, length);
   firmwareUploadReceivedSize += written;
   if (written != length) {
@@ -5806,6 +5850,7 @@ bool writeFirmwareUploadData(const byte* data, size_t length) {
 }
 
 void finishFirmwareUpload() {
+  FlashUse flash;
   if (!firmwareUploadFailed && firmwareUploadReceivedSize != firmwareUploadExpectedSize) {
     setFirmwareUploadError("error: firmware upload size mismatch", 400);
   }
@@ -5918,6 +5963,7 @@ bool connectStationWifi() {
     return false;
   }
 
+  WiFi.persistent(false); // Settings are saved above. WiFi would write them at any time.
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID.c_str(), WIFI_PASSWORD.c_str());
   setWiFiStatus("Connecting");
@@ -5941,6 +5987,7 @@ bool connectStationWifi() {
 
 bool startSetupAccessPoint() {
   WiFi.disconnect(true);
+  WiFi.persistent(false);
   WiFi.mode(WIFI_AP);
   wifiSetupApActive = WiFi.softAP(WIFI_SETUP_AP_SSID, WIFI_SETUP_AP_PASSWORD);
   wifiStationConnected = false;
@@ -6116,6 +6163,9 @@ void setIsOnFromLoop(bool on) {
   if (!on) {
     isOn = false;
     setupIndex = 0;
+    // Stop the steps before the motors are disabled.
+    cancelAxisMotion(&z);
+    cancelAxisMotion(&x);
   }
   stepperEnable(&z, on);
   stepperEnable(&x, on);
@@ -6472,6 +6522,7 @@ long spindleModulo(long value) {
 }
 
 bool removeAllGcode() {
+  FlashUse flash;
   File root = LittleFS.open("/");
   if (!root || !root.isDirectory()) {
     writeBuffer(&outBuffer, "error: failed to open directory\n");
@@ -6495,6 +6546,7 @@ bool removeAllGcode() {
 }
 
 String getCurrentGcodeProgramName() {
+  FlashUse flash;
   File root = LittleFS.open("/");
   if (!root || !root.isDirectory()) {
     writeBuffer(&outBuffer, "error: failed to open directory\n");
@@ -6867,6 +6919,7 @@ bool saveIfChanged() {
       y.pos == y.savedPos && y.originPos == y.savedOriginPos && y.posGlobal == y.savedPosGlobal && y.motorPos == y.savedMotorPos && y.leftStop == y.savedLeftStop && y.rightStop == y.savedRightStop && y.disabled == y.savedDisabled &&
       coneRatio == savedConeRatio && turnPasses == savedTurnPasses && savedAuxForward == auxForward) return false;
 
+  FlashUse flash;
   Preferences pref;
   pref.begin(PREF_NAMESPACE);
   if (dupr != savedDupr) pref.putLong(PREF_DUPR, savedDupr = dupr);
@@ -6943,6 +6996,8 @@ void taskDisplay(void *param) {
     setText("t3", "Unable to turn on/off");
   } else if (emergencyStop == ESTOP_OFF_MANUAL_MOVE) {
     setText("t3", "Off during manual move");
+  } else if (emergencyStop == ESTOP_MOTION) {
+    setText("t3", String(axisMotionFault) + axisMotionReason);
   }
   vTaskDelete(NULL);
 }
@@ -7207,20 +7262,20 @@ int applyAxisEncoderBacklash(Axis* a, int delta) {
 int getAndResetPulses(Axis* a) {
   int joystickDelta = getAndResetJoystickPulses(a);
   pcnt_unit_handle_t unit = pulseUnits[a->pulseCounter];
-  if (unit == nullptr) {
+  if (unit == nullptr && softEncoder(a->pulseCounter) == nullptr) {
     return (isOn && manualMovesIgnoredWhenOn()) ? 0 : joystickDelta;
   }
   int count;
-  pcnt_unit_get_count(unit, &count);
+  readPulseCounter(a->pulseCounter, &count);
   int delta = count - a->pulseCount;
   if (isOn && manualMovesIgnoredWhenOn()) {
     applyAxisEncoderBacklash(a, delta);
-    pcnt_unit_clear_count(unit);
+    clearPulseCounter(a->pulseCounter);
     a->pulseCount = 0;
     return 0;
   }
   if (count >= PCNT_CLEAR || count <= -PCNT_CLEAR) {
-    pcnt_unit_clear_count(unit);
+    clearPulseCounter(a->pulseCounter);
     a->pulseCount = 0;
   } else {
     a->pulseCount = count;
@@ -7493,6 +7548,7 @@ long spindleFromPos(Axis* a, long p) {
 }
 
 bool stepTo(Axis* a, long newPos, bool continuous) {
+  if (isAxisOwned(a)) return false;
   if (xSemaphoreTake(a->mutex, 10) == pdTRUE) {
     a->continuous = continuous;
     if (newPos == a->pos) {
@@ -8302,9 +8358,15 @@ void taskGcode(void *param) {
 }
 
 void startPulseCounter(PulseCounter pulseCounter, int gpioA, int gpioB) {
+  if (SoftEncoder* soft = softEncoder(pulseCounter)) {
+    soft->begin(gpioA, gpioB);
+    return;
+  }
   pcnt_unit_config_t unitConfig = {};
   unitConfig.low_limit = -PCNT_LIM;
   unitConfig.high_limit = PCNT_LIM;
+  // The spindle count is never cleared, because moves follow it.
+  unitConfig.flags.accum_count = pulseCounter == PULSE_COUNTER_SPINDLE;
 
   pcnt_unit_handle_t unit = nullptr;
   ESP_ERROR_CHECK(pcnt_new_unit(&unitConfig, &unit));
@@ -8321,6 +8383,10 @@ void startPulseCounter(PulseCounter pulseCounter, int gpioA, int gpioB) {
   ESP_ERROR_CHECK(pcnt_new_channel(unit, &channelConfig, &channel));
   ESP_ERROR_CHECK(pcnt_channel_set_edge_action(channel, PCNT_CHANNEL_EDGE_ACTION_INCREASE, PCNT_CHANNEL_EDGE_ACTION_DECREASE));
   ESP_ERROR_CHECK(pcnt_channel_set_level_action(channel, PCNT_CHANNEL_LEVEL_ACTION_KEEP, PCNT_CHANNEL_LEVEL_ACTION_INVERSE));
+  if (pulseCounter == PULSE_COUNTER_SPINDLE) {
+    ESP_ERROR_CHECK(pcnt_unit_add_watch_point(unit, PCNT_LIM));
+    ESP_ERROR_CHECK(pcnt_unit_add_watch_point(unit, -PCNT_LIM));
+  }
   ESP_ERROR_CHECK(pcnt_unit_enable(unit));
   ESP_ERROR_CHECK(pcnt_unit_clear_count(unit));
   ESP_ERROR_CHECK(pcnt_unit_start(unit));
@@ -8331,6 +8397,7 @@ void startPulseCounter(PulseCounter pulseCounter, int gpioA, int gpioB) {
 // Attaching interrupt on core 0 to have more time on core 1 where axes are moved.
 void taskAttachInterrupts(void *param) {
   startPulseCounter(PULSE_COUNTER_SPINDLE, ENC_A, ENC_B);
+  axisMotionReady = axisMotionReady && motion::startCapture(pulseUnits[PULSE_COUNTER_SPINDLE], ENC_A);
   startPulseCounter(PULSE_COUNTER_Z, Z_PULSE_A, Z_PULSE_B);
   startPulseCounter(PULSE_COUNTER_X, X_PULSE_A, X_PULSE_B);
   startPulseCounter(PULSE_COUNTER_Y, Y_PULSE_A, Y_PULSE_B);
@@ -9962,19 +10029,32 @@ void processSpindleCounter() {
     return;
   }
   int count;
-  pcnt_unit_get_count(unit, &count);
-  int delta = count - spindleCount;
+  unsigned long microsNow;
+  // While moves follow the spindle, use the readings they are based on.
+  static SpindleMeasurementOrder order;
+  SpindleMeasurement::Sample sample;
+  if (motion::spindleMeasurement.read(sample) && order.usable(sample, micros())) {
+    count = sample.count;
+    microsNow = sample.observedUs;
+  } else {
+    microsNow = micros();
+    if (pcnt_unit_get_count(unit, &count) != ESP_OK) return;
+    order.directReadCompleted(micros());
+  }
+  // A big encoder at high speed fills 32 bits in a few hours.
+  if (labs(count) > 1000000000 && !isAxisOwned(&z) && !isAxisOwned(&x)) {
+    if (pcnt_unit_clear_count(unit) != ESP_OK) return;
+    order.directReadCompleted(micros());
+    spindleCount = uint32_t(spindleCount) - uint32_t(count);
+    count = 0;
+    motion::restartSpindle();
+  }
+  int delta = uint32_t(count) - uint32_t(spindleCount);
   if (delta == 0) {
     return;
   }
-  if (count >= PCNT_CLEAR || count <= -PCNT_CLEAR) {
-    pcnt_unit_clear_count(unit);
-    spindleCount = 0;
-  } else {
-    spindleCount = count;
-  }
+  spindleCount = count;
 
-  unsigned long microsNow = micros();
   if (spindleEncTimeIndex >= RPM_BULK) {
     spindleEncTimeDiffBulk = microsNow - spindleEncTimeAtIndex0;
     spindleEncTimeAtIndex0 = microsNow;
@@ -10148,6 +10228,7 @@ void setup() {
   savedAuxForward = auxForward = pref.getBool(PREF_AUX_FORWARD, true);
   pref.end();
 
+  axisMotionReady = motion::startWorker(Z_STEP, X_STEP, STEP_PULSE_WIDTH, STEP_PULSE_GAP);
   if (!z.needsRest && !z.disabled) digitalWrite(z.ena, z.invertEnable ? LOW : HIGH);
   if (!x.needsRest && !x.disabled) digitalWrite(x.ena, x.invertEnable ? LOW : HIGH);
   if (y.active && !y.needsRest && !y.disabled) digitalWrite(y.ena, y.invertEnable ? LOW : HIGH);
@@ -10233,8 +10314,8 @@ void loop() {
   }
   serviceAxisMotion(&z);
   serviceAxisMotion(&x);
-  moveAxis(&z);
-  moveAxis(&x);
+  if (!isAxisOwned(&z)) moveAxis(&z);
+  if (!isAxisOwned(&x)) moveAxis(&x);
   if (ACTIVE_Y) moveAxis(&y);
   xSemaphoreGive(motionMutex);
 }
