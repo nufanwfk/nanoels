@@ -549,6 +549,7 @@ Use this path only when you need to change the firmware source or rebuild the `.
 - Install `PS2KeyAdvanced` and `WebSockets` via Arduino IDE Library Manager
 - Download [this repository](https://github.com/kachurovskiy/nanoels/archive/refs/heads/main.zip), unzip, go to `h5` directory and open `h5.ino` file in the Arduino IDE
 - Check the top constants only if you need to change firmware defaults. Encoder, Z/X/Y axis, handwheel, manual stepping, and joystick parameters can usually be changed later in the Web UI `Machine Config`; PS/2 keyboard mapping can be changed in the Web UI `Keyboard` section.
+- Only if you change the web page in `h5.ino` or the version number: run `python3 compress_web_page.py` in the `h5` directory before compiling. It makes `web_page.h`, the compressed page that the firmware contains. Otherwise compiling stops with `Web UI data has changed`. Without Python, set `WEB_PAGE_COMPRESSED` to `false` in `h5.ino`, which makes the firmware about 109 KB larger
 - Select "ESP32S3 Dev Module" as device at the top, pick the COM port that appears when you connect the device with a USB cable
 - Upload the sketch to your H5 controller, or use `Sketch > Export Compiled Binary` to create `.bin` files
 

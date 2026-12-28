@@ -540,7 +540,10 @@ const int NEXTION_TFT_PACKET_SIZE = 4096;
 const unsigned long NEXTION_CONNECT_TIMEOUT_MS = 2000;
 const unsigned long NEXTION_ACK_TIMEOUT_MS = 5000;
 
-const char indexhtml[] PROGMEM = R"rawliteral(
+// The web page. After changing it or the version number, run compress_web_page.py, which saves
+// about 109 KB of firmware. Without Python, set this to false to build with the page as it is.
+#define WEB_PAGE_COMPRESSED true
+constexpr char indexhtml[] PROGMEM = R"rawliteral(
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -3670,6 +3673,18 @@ const char indexhtml[] PROGMEM = R"rawliteral(
 </html>
 )rawliteral";
 
+#if WEB_PAGE_COMPRESSED
+#include "web_page.h"
+constexpr uint32_t webPageHash(const char* text) {
+  uint32_t hash = 2166136261u;
+  while (*text) hash = (hash ^ uint8_t(*text++)) * 16777619u;
+  return hash;
+}
+static_assert(webPageHash(indexhtml) == WEB_PAGE_HASH,
+  "Web UI data has changed. Run 'python3 compress_web_page.py' in the h5 folder to update web_page.h, "
+  "or set WEB_PAGE_COMPRESSED to false in h5.ino to build without compression.");
+#endif
+
 #define FORMAT_LITTLEFS_IF_FAILED true
 
 // For MEASURE_TPI, round TPI to the nearest integer if it's within this range of it.
@@ -5156,7 +5171,12 @@ void handleClientRequests() {
   server.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
   server.sendHeader("Pragma", "no-cache");
   server.sendHeader("Expires", "0");
+#if WEB_PAGE_COMPRESSED
+  server.sendHeader("Content-Encoding", "gzip");
+  server.send_P(200, PSTR("text/html"), reinterpret_cast<PGM_P>(webPageGz), sizeof(webPageGz));
+#else
   server.send_P(200, PSTR("text/html"), indexhtml);
+#endif
 }
 
 int getGcodeProgramCount() {
