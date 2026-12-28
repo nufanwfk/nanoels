@@ -208,7 +208,9 @@ void serviceAxisMotion(Axis* a) {
         if (stepToContinuous(a, m->start + direction * target)) m->reached = target;
       }
       long speed = axisSpeedNow(a);
-      if (m->reached > 0 && labs(m->end - a->pos) <= stepsToStop(a, speed)) brakeAxis(a, m->end, speed);
+      // Without braking it follows up to the end, where the target stays.
+      bool brakes = !isinf(axisBraking(a));
+      if (brakes && m->reached > 0 && labs(m->end - a->pos) <= stepsToStop(a, speed)) brakeAxis(a, m->end, speed);
     }
   } else if (m->request == AXIS_SLOW) {
     a->speedMax = min(a->speedMax, speedToStopIn(a, labs(m->end - a->pos)));
