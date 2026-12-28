@@ -3752,6 +3752,7 @@ void updateAsyncTimerSettings();
 
 bool inNumpad = false;
 int numpadDigits[20];
+bool numpadNegative = false; // Left and right change the sign of a cone ratio while it is typed
 int numpadIndex = 0;
 
 bool isOn = false;
@@ -6190,6 +6191,28 @@ String printAxisStopDiff(Axis* a, bool addTrailingSpace) {
   return addTrailingSpace ? result + ' ' : result;
 }
 
+bool isConeRatioStep() {
+  return !isOn && ((mode == MODE_THREAD && setupIndex == 3) || (mode == MODE_CONE && setupIndex == 1));
+}
+
+// How far X moves along the whole cut of a tapered thread, in steps.
+long threadTaperTravel(long zTravel) {
+  if (mode != MODE_THREAD) return 0;
+  return lround(zTravel * (-coneRatio / 2.0 / z.motorSteps * x.motorSteps / x.screwPitch * z.screwPitch * (auxForward ? 1 : -1)));
+}
+
+// Whether the tool gets deeper along the cut.
+bool isTaperInwards(long taperTravel) {
+  return auxForward ? taperTravel > 0 : taperTravel < 0;
+}
+
+// Such a taper needs room between the X stops for itself and the thread.
+bool isTaperTooDeep() {
+  if (mode != MODE_THREAD || z.leftStop == LONG_MAX || z.rightStop == LONG_MIN || x.leftStop == LONG_MAX || x.rightStop == LONG_MIN) return false;
+  long travel = threadTaperTravel(dupr > 0 ? z.leftStop - z.rightStop : z.rightStop - z.leftStop);
+  return isTaperInwards(travel) && labs(travel) >= x.leftStop - x.rightStop;
+}
+
 String printNoTrailing0(float value) {
   long v = round(value * 100000);
   int points = 0;
@@ -6297,7 +6320,7 @@ long getNumpadResult() {
 }
 
 float numpadToConeRatio() {
-  return getNumpadResult() / 100000.0;
+  return getNumpadResult() / (numpadNegative ? -100000.0 : 100000.0);
 }
 
 long numpadToDeciMicrons() {
@@ -6463,6 +6486,8 @@ String buildDisplayMessage(int rpm, long numpadResult, bool spindleStopped, int 
       }
     } else if (mode == MODE_THREAD && !isOn && setupIndex == 3) {
       result = "Cone ratio " + String(numpadToConeRatio(), 5) + "?";
+    } else if (!isOn && setupIndex == getLastSetupIndex() && isTaperTooDeep()) {
+      result = "X stops too close";
     } else if (!isOn && setupIndex == getLastSetupIndex()) {
       long zOffset = getPassModeZStart() - z.pos;
       long xOffset = getPassModeXStart() - x.pos;
@@ -8437,6 +8462,8 @@ void buttonOnOffPress(bool on) {
         setIsOnFromTask(true);
       }
     }
+  } else if (!isOn && on && isTaperTooDeep()) {
+    beep();
   } else {
     setIsOnFromTask(on);
   }
@@ -8545,6 +8572,7 @@ void buttonReversePress() {
 void numpadPress(int digit) {
   if (!inNumpad) {
     numpadIndex = 0;
+    numpadNegative = false;
   }
   numpadDigits[numpadIndex] = digit;
   if (numpadIndex < 7) {
@@ -8562,6 +8590,7 @@ void numpadBackspace() {
 
 void resetNumpad() {
   numpadIndex = 0;
+  numpadNegative = false;
 }
 
 void trimLeadingNumpadZeros() {
@@ -8763,6 +8792,10 @@ bool processNumpad(int keyCode) {
     inNumpad = true;
   } else if (inNumpad && (keyCode == B_PLUS || keyCode == B_MINUS)) {
     numpadPlusMinus(keyCode == B_PLUS);
+    return true;
+  } else if (inNumpad && isConeRatioStep() && (keyCode == B_LEFT || keyCode == B_RIGHT)) {
+    numpadNegative = !numpadNegative;
+    lcdHashLine3 = LCD_HASH_INITIAL;
     return true;
   } else if (inNumpad) {
     inNumpad = false;
@@ -9287,6 +9320,15 @@ void modeTurn(Axis* main, Axis* aux) {
   long mainEndStop = opDuprSign > 0 ? main->leftStop : main->rightStop;
   long auxStartStop = auxForward ? aux->rightStop : aux->leftStop;
   long auxEndStop = auxForward ? aux->leftStop : aux->rightStop;
+  // If a taper gets deeper along the cut, X only gets to its stop at the end of the cut.
+  long taperTravel = threadTaperTravel(mainEndStop - mainStartStop);
+  bool taperInwards = isTaperInwards(taperTravel);
+  if (taperInwards) auxEndStop -= taperTravel;
+  if (taperInwards && (auxForward ? auxEndStop <= auxStartStop : auxEndStop >= auxStartStop)) {
+    setIsOnFromLoop(false);
+    beep();
+    return;
+  }
 
   // opIndex 0 is only executed once, do setup calculations here.
   auxSafeDistance = (auxForward ? -1 : 1) * SAFE_DISTANCE_DU * aux->motorSteps / aux->screwPitch;
@@ -9347,7 +9389,8 @@ void modeTurn(Axis* main, Axis* aux) {
 
       stepToContinuous(main, mainTargetPos);
       stepToContinuous(aux, auxTargetPos);
-      if (main->pos == mainEndStop || (mode == MODE_THREAD && coneRatio != 0 && aux->pos == (opDuprSign > 0 ? auxStartStop : auxEndStop))) {
+      // A taper that gets shallower can leave the work before that.
+      if (main->pos == mainEndStop || (taperTravel != 0 && !taperInwards && aux->pos == auxStartStop)) {
         opSubIndex = 3;
       }
     }

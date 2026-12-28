@@ -457,7 +457,7 @@ Press 🖥️`bMode` to switch to the cone mode which maintains a constant ratio
 
 Pressing 🖥️`mPlay` / ⌨️`Enter` guides through the setup:
 
-- Enter cone ratio which is calculated as `(major_diameter - minor_diameter) / length`, see [this spreadsheet for most used values](https://docs.google.com/spreadsheets/d/1l0FUMtlWUjPywN9j94DOL84lB8dFrvdRWZIffT2NoHA/edit?usp=sharing). Confirm with 🖥️`mPlay` / ⌨️`Enter`
+- Enter cone ratio which is calculated as `(major_diameter - minor_diameter) / length`, see [this spreadsheet for most used values](https://docs.google.com/spreadsheets/d/1l0FUMtlWUjPywN9j94DOL84lB8dFrvdRWZIffT2NoHA/edit?usp=sharing). Confirm with 🖥️`mPlay` / ⌨️`Enter` For the opposite slope, press 🖥️`m6`/`m7` or ⌨️`Left`/`Right` after typing the number to make it negative
 - Select `External` or `Internal` cone - use 🖥️`m6` and 🖥️`m7` to change selection. Confirm with 🖥️`mPlay` / ⌨️`Enter`
 
 Turn on the spindle. Pitch can be adjusted on the fly using 🖥️`mPlus`/`mMinus` / ⌨️`+`/`-`. It's convenient to cut multiple cone passes with 🖥️`tPitch` / ⌨️`R` moving the tool in using manual move buttons.
@@ -494,6 +494,8 @@ Press 🖥️`bMode` to switch to the automatic threading which will cut a threa
 
 First passes are larger than average, final passes are shallower.
 
+A tapered thread needs a cone ratio, calculated as for the cone mode above. After typing it, 🖥️`m6`/`m7` or ⌨️`Left`/`Right` changes its sign. With a positive ratio an external thread gets thicker towards the chuck and an internal one narrower. A negative ratio is the other way around, for example for a pipe thread in the middle of a part that is cut off later. The X limit for the depth is the depth at the deepest end of the slope. The X limit where the operation starts has to be clear of the part at the other end, and the two have to be further apart than the taper is high, otherwise `X stops too close` is shown. If the tool gets deeper along the cut, it needs a groove to stop in at the end.
+
 Set the desired pitch to a suitable value e.g. `2mm` or `20tpi`. Negative pitch will result in a left thread and will make the operation start from the left limit, positive pitch will make the operation start from the right. All soft limits (left, right, up, down) must be set before the operation can be started.
 
 Pressing 🖥️`mPlay` / ⌨️`Enter` guides through remaining steps:
@@ -527,7 +529,7 @@ Z never goes past its stops. Set the X start stop at the surface of the work: be
 
 `Thread infeed angle` in the settings makes the leading edge of the tool do most of the cutting, in straight threads. Each pass then also moves the tool a little further along Z. The last pass is where it would be without the angle, so the size and position of the thread don't change. Use a little less than half the angle of the tool, such as 19 degrees for a 40 degree tool or 29 for 60 degrees. 0 feeds straight in. Don't change it in the middle of a thread.
 
-Tapered threads still work the way they did before, without a length, these checks and the infeed angle.
+Tapered threads don't have a length, these checks or the infeed angle. Stop stops both axes at once.
 
 You can skip to the next pass using 🖥️`mPlay` / ⌨️`Enter` while the operation is running.
 
