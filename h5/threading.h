@@ -18,6 +18,8 @@
 // the way so that Z can't get onto the thread in time, X backs out while it can still be
 // clear before the work, and the cut starts again.
 //
+// Stop backs X out first too, see stopThreadCut(). Pressed again, it stops everything at once.
+//
 // Tapered threads are still in modeTurn(). Moves are only made through axis_motion.h.
 #pragma once
 #include "axis_motion.h"
@@ -61,6 +63,7 @@ struct ThreadCut {
   unsigned long waitSince;   // For a steady speed, in micros(). 0 is not waiting.
   int tries;                 // Missed starts of this cut.
   bool tryAgain;
+  bool stopping;             // Stop was pressed.
 };
 ThreadCut threadCut;
 int springPasses = 0;              // More passes at full depth, for what the tool and the work sprang away.
@@ -83,6 +86,22 @@ long fixedPos(const Axis* a, long pos) {
 
 long posFromFixed(const Axis* a, long fixed) {
   return fixed - (a->posGlobal - a->motorPos);
+}
+
+// Set by the keyboard thread, for loop() to act on.
+volatile bool threadStopFlag = false;
+volatile bool threadStopReleased = false;
+volatile unsigned long threadStopMillis = 0;
+
+// Stop was pressed. False if everything has to stop at once: no thread is being cut, or
+// it is the second press. A key that is held down repeats, which isn't a second press.
+bool requestThreadStop() {
+  if (!isThreadCutRunning()) return false;
+  if (threadStopFlag && (threadStopReleased || millis() - threadStopMillis > 1000)) return false;
+  if (!threadStopFlag) threadStopReleased = false;
+  threadStopMillis = millis();
+  threadStopFlag = true;
+  return true;
 }
 
 void setThreadNote(const char* note) {
@@ -365,6 +384,7 @@ bool startThreadCut() {
   d.threadStart = fixedPos(&z, -z.originPos);
   d.threadEnd = d.threadStart + d.direction * threadLength;
   threadCut = d;
+  threadStopFlag = false;
   readThreadStops();
   threadTurnSamples = 0;
   threadAngle = spindlePosGlobal;
@@ -623,6 +643,34 @@ bool watchThreadCut() {
   return d.ended && !d.xOut && !report.busy && !axisReport(&x).busy;
 }
 
+// Stop. In the work X backs out first, with Z still on the thread, and only then does Z
+// slow down. Z ends at the stop of this cut at the latest, as without Stop.
+void stopThreadCut() {
+  ThreadCut& d = threadCut;
+  switch (d.step) {
+    case CUT_LINE_UP:
+    case CUT_LAUNCH: // Z is at its stop, but X can be at depth.
+      d.committed = false;
+      abortThreadCut("Stopped");
+      break;
+    case CUT_FOLLOW: {
+      long travel = threadCutDirection() * (fixedPos(&z, axisReport(&z).pos) - d.launch);
+      // Z may be in the work before the thread is checked, if X went in first.
+      if (travel > 0 && !canClearThread(travel, 0)) d.committed = true;
+      abortThreadCut("Stopped");
+      break;
+    }
+    case CUT_ABORT: // Already backing out.
+      setThreadNote("Stopped");
+      break;
+    default: // X is clear or on its way there.
+      setThreadNote("Stopped");
+      setIsOnFromLoop(false);
+      return;
+  }
+  d.tryAgain = false;
+}
+
 // On to the next start, or the next pass after the last start.
 void nextThreadCut() {
   long pass = (opIndex - 1) / starts;
@@ -635,6 +683,11 @@ void nextThreadCut() {
 void modeThreading() {
   ThreadCut& d = threadCut;
   watchThreadSpindle();
+  if (threadStopFlag && !d.stopping) {
+    d.stopping = true;
+    stopThreadCut();
+    if (!isOn) return;
+  }
   switch (d.step) {
     case CUT_CLEAR_X:
       if (threadMoved(&x, d.xClear)) d.step = CUT_GO_TO_START;
@@ -683,7 +736,7 @@ void modeThreading() {
         break;
       }
       setIsOnFromLoop(false);
-      beepFlag = true;
+      if (!d.stopping) beepFlag = true;
       break;
     case CUT_GO_BACK: // X is clear. The same cut again.
       if (!threadMoved(&z, threadLaunchStop())) break;

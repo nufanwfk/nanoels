@@ -8373,6 +8373,8 @@ void buttonOnOffPress(bool on) {
     opIndexAdvanceFlag = true;
   } else if (!on && (z.movingManually || x.movingManually || y.movingManually)) {
     setEmergencyStop(ESTOP_OFF_MANUAL_MOVE);
+  } else if (!on && requestThreadStop()) {
+    // X backs out first, then it turns off by itself.
   } else if (!isOn && on && mode == MODE_GCODE && gcodeProgramIndex >= gcodeProgramCount) {
     beep();
   } else if (!isOn && on && mode == MODE_GCODE) {
@@ -8400,6 +8402,7 @@ void buttonOffRelease() {
     reset();
     splashScreen = true;
   }
+  threadStopReleased = true;
 }
 
 void setLeftStop(Axis* a, long value) {

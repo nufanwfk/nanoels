@@ -527,7 +527,7 @@ Tapered threads still work the way they did before, without a length and these c
 
 You can skip to the next pass using 🖥️`mPlay` / ⌨️`Enter` while the operation is running.
 
-Operation can be stopped at any time by pressing 🖥️`mStop` / ⌨️`Esc` or using manual move buttons.
+Press 🖥️`mStop` / ⌨️`Esc` to stop. During a cut X backs out first, with Z still on the thread, and then Z slows down. **Z keeps moving until X is out**, at most to its stop. Press again to stop both axes at once, which leaves X where it is. The manual move buttons also stop both at once, and so does Stop during a tapered thread.
 
 ### Automatic half-spheres and half-ellipses
 
