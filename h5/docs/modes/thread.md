@@ -118,7 +118,7 @@ The length is measured from Z 0. When setup asks for it, there are three ways to
 
 - **Type it.** `1000` is 1.000 mm or 1.000 inch.
 - **Move the carriage to the end of the thread.** The screen then shows the length, such as `Thread length 0.500 in? Press ON`. Back X out first if the work is in the way.
-- **Just confirm.** The thread then goes on to the Z end stop. The screen shows `Thread from Z 0 to stop? Or type length`.
+- **Confirm without a length.** The thread then goes on to the Z end stop. The screen shows `Thread from Z 0 to stop? Or type length`.
 
 **The carriage has to be somewhere else when the question appears.** The controller compares where the carriage was then with where it is when you confirm. If it was already at the end of the thread, or comes back to exactly the same place, that counts as not moved. The thread then goes on to the end stop, and Z stops hard there. Check the screen before you confirm: if it still says `Thread from Z 0 to stop?`, type the length instead.
 
