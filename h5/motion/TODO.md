@@ -18,7 +18,7 @@ A box is checked when nothing in it uses `stepTo()`, `stepToContinuous()`, `step
 - [ ] ELLIPSE: built, passed on the bench boards. Each axis follows the spindle along a straight line that
       is replaced when it is half a step off the curve, `axisFollowCurve()`
 - [ ] ASYNC: built, passed on the bench boards. It has a ramp now, and ends at the manual speed
-- [ ] Y mode: built, not on the bench boards yet. The same `modeAsync()` as ASYNC. Its speed goes by the motor
+- [ ] Y mode: built, passed on the bench boards. The same `modeAsync()` as ASYNC. Its speed goes by the motor
       steps and screw of Z, as in the original
 - [ ] Joystick mode: its feed is built, passed on the bench boards with the directions from a script.
       An axis that changes direction slows down first; the original stops it dead
@@ -26,7 +26,7 @@ A box is checked when nothing in it uses `stepTo()`, `stepToContinuous()`, `step
       both merged it runs on the hardware: built, passed on the bench boards. In this branch alone it is
       still the old G-code, which steps the old way. Merge `gcode` before the old stepping is removed
 - [ ] Jogging with the arrows, handwheels, and distances typed on the keypad: built, passed on
-      the bench boards for Z and X, also with GEAR on. Y not yet. They end where the original ends. When a button is released
+      the bench boards, also with GEAR on. They end where the original ends. When a button is released
       it slows down over what is left, so harder than the acceleration setting if that is short; the
       original stops dead there. The joystick outside of its mode uses the same code, but hasn't been run,
       and neither has jogging in CONE and ASYNC
