@@ -73,8 +73,8 @@ struct SignedMove {
  }
 };
 
-// One finite move. Either follow the spindle along a straight line, or go to a
-// position. The planner chooses the line, the end and the spindle angle to start
+// One finite move. Either follow the spindle, or the tool of the other axis, along a straight
+// line, or go to a position. The planner chooses the line, the end and the spindle angle to start
 // at; the controller gets onto the line, stays there and slows for the end.
 struct Move {
  SignedMove motor;
@@ -92,6 +92,11 @@ struct Move {
  bool resume=false;
  double lineCount=0;
  uint32_t takeUp=0;
+ // It follows the other axis. Its steps take the place of the encoder counts then.
+ bool followAxis=false;
+ // Where the tool of this axis is at the start, in steps that only the hardware made, since power on. The
+ // other axis goes by that, so a new zero makes no difference to it.
+ int32_t toolStart=0;
  uint32_t jitter=0; // Counts that the encoder may turn back without the axis.
  uint32_t startRate=0,maxRate=0,acceleration=0,deceleration=0;
  // Slowing down for the end may be harder, 0 for the same. With `deadStop` it keeps
@@ -106,6 +111,7 @@ struct Move {
    if(!follow)return true;
    if(!std::isfinite(stepsPerCount)||stepsPerCount==0||!std::isfinite(lineTravel))return false;
    if(int64_t(takeUp)!=int64_t(motor.target)-(int64_t(motor.toolGoal)-motor.initial.pos.tool)*motor.direction)return false;
+   if(followAxis&&!resume)return false;
    if(resume)return std::isfinite(lineCount)&&takeUp<motor.target;
    return countsPerTurn&&launchAngle<countsPerTurn&&stepsPerCount>0;
  }

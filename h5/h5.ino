@@ -7368,9 +7368,28 @@ bool stepWithSpindle(Axis* a, long low, long high) {
   return axisFollowGears(a, max(low, a->rightStop), min(high, a->leftStop), spindleRatio(a));
 }
 
+// Keep the axis at offset plus ratio steps for each step of lead, from where lead really is. Within
+// the stops of both. Call it in every loop.
+bool stepWithAxis(Axis* a, const Axis* lead, double ratio, long offset) {
+  long low = a->rightStop;
+  long high = a->leftStop;
+  // Also stop where lead does.
+  if (lead->leftStop != LONG_MAX) {
+    long stop = offset + lround(lead->leftStop * ratio);
+    if (ratio > 0) high = min(high, stop);
+    else low = max(low, stop);
+  }
+  if (lead->rightStop != LONG_MIN) {
+    long stop = offset + lround(lead->rightStop * ratio);
+    if (ratio > 0) low = max(low, stop);
+    else high = min(high, stop);
+  }
+  return axisFollowAxis(a, lead, low, high, ratio, offset);
+}
+
 // Moves the stepper so that the tool is located at the newPos.
 bool stepToContinuous(Axis* a, long newPos) {
-  if (isAxisMovingTo(a, newPos)) return true;
+  if (isAxisMovingTo(a, newPos) || isAxisFollowing(a)) return true;
   return stepTo(a, newPos, true);
 }
 
@@ -7465,6 +7484,8 @@ bool moveGearboxAxisManually(Axis* a, int pulseDelta, int sign) {
 long getManualMoveTargetPos(Axis* a, int sign) {
   long target;
   if (axisRequestTarget(a, &target)) return sign * (target - a->pos) > 0 ? target : a->pos;
+  // It follows the spindle or another axis, and has no target of its own.
+  if (isAxisOwned(a)) return a->pos;
   // pendingPos is motor travel; convert it back to the intended tool position.
   if (sign > 0 && a->pendingPos > 0) return a->motorPos + a->pendingPos;
   if (sign < 0 && a->pendingPos < 0) return a->motorPos + a->pendingPos + a->backlashSteps;
@@ -9358,6 +9379,7 @@ void modeTurn(Axis* main, Axis* aux) {
       if (mode == MODE_THREAD && coneRatio != 0) {
         float coneEffectRatio = -coneRatio / 2 / main->motorSteps * aux->motorSteps / aux->screwPitch * main->screwPitch * (auxForward ? 1 : -1);
         auxTargetPos = auxPos + round(mainTargetPos * coneEffectRatio);
+        stepWithAxis(aux, main, coneEffectRatio, auxPos);
       }
 
       if (auxTargetPos > aux->leftStop) auxTargetPos = aux->leftStop;
@@ -9414,44 +9436,17 @@ void modeCone() {
     return;
   }
 
-  // TODO: calculate maximum speeds and accelerations to avoid potential desync.
-  x.speedMax = LONG_MAX;
-  z.speedMax = LONG_MAX;
-
-  // Respect limits of both axis by translating them into limits on spindlePos value.
-  long spindle = spindlePosAvg;
-  long spindleMin = LONG_MIN;
-  long spindleMax = LONG_MAX;
-  if (z.leftStop != LONG_MAX) {
-    (dupr > 0 ? spindleMax : spindleMin) = spindleFromPos(&z, z.leftStop);
-  }
-  if (z.rightStop != LONG_MIN) {
-    (dupr > 0 ? spindleMin: spindleMax) = spindleFromPos(&z, z.rightStop);
-  }
+  // Respect limits of both axis by translating those of X into limits for Z.
+  long zLow = LONG_MIN;
+  long zHigh = LONG_MAX;
   if (x.leftStop != LONG_MAX) {
-    long lim = spindleFromPos(&z, round(x.leftStop / zToXRatio));
-    if (zToXRatio < 0) {
-      (dupr > 0 ? spindleMin: spindleMax) = lim;
-    } else {
-      (dupr > 0 ? spindleMax : spindleMin) = lim;
-    }
+    (zToXRatio > 0 ? zHigh : zLow) = round(constrain(x.leftStop / zToXRatio, -1e9f, 1e9f));
   }
   if (x.rightStop != LONG_MIN) {
-    long lim = spindleFromPos(&z, round(x.rightStop / zToXRatio));
-    if (zToXRatio < 0) {
-      (dupr > 0 ? spindleMax : spindleMin) = lim;
-    } else {
-      (dupr > 0 ? spindleMin: spindleMax) = lim;
-    }
+    (zToXRatio > 0 ? zLow : zHigh) = round(constrain(x.rightStop / zToXRatio, -1e9f, 1e9f));
   }
-  if (spindle > spindleMax) {
-    spindle = spindleMax;
-  } else if (spindle < spindleMin) {
-    spindle = spindleMin;
-  }
-
-  stepToContinuous(&z, posFromSpindle(&z, spindle, true));
-  stepToContinuous(&x, round(z.pos * zToXRatio));
+  stepWithSpindle(&z, zLow, zHigh);
+  stepWithAxis(&x, &z, zToXRatio, 0);
 }
 
 void modeCut() {
@@ -9927,7 +9922,7 @@ void loop() {
   applySettings();
   processSpindleCounter();
   discountFullSpindleTurns();
-  if (isOn && dupr != 0 && (isGearboxMode() || mode == MODE_TURN || mode == MODE_FACE || mode == MODE_CUT || mode == MODE_THREAD)) prepareAxisGears();
+  if (isOn && dupr != 0 && (isGearboxMode() || mode == MODE_TURN || mode == MODE_FACE || mode == MODE_CUT || mode == MODE_THREAD || mode == MODE_CONE)) prepareAxisGears();
   if (mode == MODE_JOYSTICK && spindlePosSync != 0 && !joystickLatheFeedCommandActive()) {
     cancelJoystickLatheSync();
     resetJoystickLatheFeedPosition();

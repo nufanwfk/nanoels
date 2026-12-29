@@ -5,6 +5,7 @@
 // A following move starts at the spindle angle the planner chose. From then on
 // one rule sets the speed, for getting onto the line and staying there:
 //   speed = spindle-matched speed + catch-up speed
+// A move can also follow the other axis. The steps of that one are its encoder counts then.
 enum class MotionStage { Idle, Waiting, Single, Running, Draining, Withdrawing, Complete, Fault };
 struct MotionState {
  MotionStage state=MotionStage::Idle;
@@ -30,6 +31,10 @@ struct MotionAxis:MotionState {
  Move move{};
  Spec spec{};
  Axis axis{};
+ MotionAxis* other=nullptr;
+ // Where the tool is, for an axis that follows this one. `steps` of this move, a fraction of the
+ // next one, and how fast it goes.
+ struct Lead{int64_t time=0;double steps=0;float rate=0,accel=0;} lead;
  MotionAxis()=default;
  MotionAxis(const MotionAxis&)=delete;
  MotionAxis& operator=(const MotionAxis&)=delete;
@@ -44,7 +49,7 @@ struct MotionAxis:MotionState {
    if((state!=State::Idle&&state!=State::Complete)||begun||!m.valid())return false;
    static_cast<MotionState&>(*this)=MotionState{};
    const unsigned index=axis.i;
-   move=m;pace=m.startRate;
+   move=m;pace=m.startRate;lead=Lead{};
    if(move.endDeceleration<move.deceleration)move.endDeceleration=move.deceleration;
    runRate=m.startRate>minRunRate?m.startRate:minRunRate;runPeriod=period(runRate,clockHz);
    if(runPeriod<lowTicks+gapTicks||runPeriod>horizonUs*(clockHz/1000000))return fail("START_RATE");
@@ -90,6 +95,49 @@ struct MotionAxis:MotionState {
    if(axis.guardRefusals||axis.maxEdgeExcess||axis.accelViolations)return fail("EXECUTOR_GATE");
    return true;
  }
+ // On every wake, before the axis that follows this one looks. The period of the steps is known
+ // exactly, and the count says which step it is.
+ IRAM_ATTR void track(int64_t now){
+   const uint32_t made=axis.running?axis.observedTotal:axis.total,taken=move.takeUp;
+   const int64_t at=axis.running&&axis.pcReadAfter>=startedUs?(axis.pcReadBefore+axis.pcReadAfter)/2:now;
+   float rate=0,accel=0;
+   if(made>=taken&&begun&&(axis.starts||axis.running)){
+     if(axis.running&&(state==State::Running||state==State::Draining)){
+       rate=float(clockHz)/float(axis.p);
+       if(state==State::Running){
+         accel=(float(clockHz)/float(axis.trackingGoal)-rate)*(1.e6f/float(controlUs));
+         const float up=float(move.acceleration),down=-float(move.endDeceleration==Move::deadStop?move.deceleration:move.endDeceleration);
+         if(accel>up)accel=up;
+         if(accel<down)accel=down;
+       }
+     }else if(state==State::Single||state==State::Waiting){
+       // Single steps. Slower than its start speed, they come when they are due.
+       rate=move.follow&&feed<pace?feed:pace;
+       if(!(rate>0)||float(now-lastSingleUs)*rate>2.e6f)rate=0;
+     }
+   }
+   const double least=made>taken?double(made-taken):0.;
+   double steps=lead.steps+double(lead.rate)*double(at-lead.time)*1.e-6;
+   if(!(rate>0)||steps<least)steps=least;
+   else if(steps>least+1.)steps=least+1.;
+   lead={at,steps,rate,accel};
+ }
+ __attribute__((always_inline)) double toolAt(int64_t at)const{
+   const double steps=lead.steps+double(lead.rate)*double(at-lead.time)*1.e-6;
+   return double(move.toolStart)+(move.motor.direction<0?-steps:steps);
+ }
+ // Position, speed and acceleration of what this move follows.
+ IRAM_ATTR double sourceAt(const SpindleTracker& spindle,int64_t at)const{return move.followAxis?other->toolAt(at):spindle.position(at*10);}
+ IRAM_ATTR float sourceSpeed(const SpindleTracker& spindle,int64_t at)const{
+   if(!move.followAxis)return float(spindle.velocity(at*10)*move.stepsPerCount);
+   return (other->move.motor.direction<0?-other->lead.rate:other->lead.rate)*float(move.stepsPerCount);
+ }
+ IRAM_ATTR float sourceAcceleration(const SpindleTracker& spindle,int64_t at)const{
+   if(!move.followAxis)return float(spindle.acceleration(at*10)*move.stepsPerCount);
+   return (other->move.motor.direction<0?-other->lead.accel:other->lead.accel)*float(move.stepsPerCount);
+ }
+ __attribute__((always_inline)) bool followsSpindle()const{return move.follow&&!move.followAxis;}
+ IRAM_ATTR void trackOther()const{other->track(esp_timer_get_time());}
  // Where the motor belongs at this spindle position, in steps along this move.
  __attribute__((always_inline)) double travelAt(double count)const{
    const double tool=(count-launchCount)*move.stepsPerCount+move.lineTravel;
@@ -143,15 +191,15 @@ struct MotionAxis:MotionState {
    lastControlUs=now;
    float desired=float(move.maxRate),error=0;
    if(move.follow&&!slowing){
-     if(!spindle.ready||spindle.fault)return fail("NO_SPINDLE_MODEL");
+     if(!move.followAxis&&(!spindle.ready||spindle.fault))return fail("NO_SPINDLE_MODEL");
      const int64_t at=running?(axis.pcReadBefore+axis.pcReadAfter)/2:now;
      // Below 0 while the spindle turns the other way than this move. It slows down then.
-     feed=float(spindle.velocity(now*10)*move.stepsPerCount);
-     feedAccel=float(spindle.acceleration(now*10)*move.stepsPerCount);
+     feed=sourceSpeed(spindle,now);
+     feedAccel=sourceAcceleration(spindle,now);
      // Back before the start without a step: wait for the angle again.
      if(launched&&!move.resume&&!axis.starts&&spindle.position(now*10)<launchCount-SpindleTracker::turnedCounts)launched=false;
      if(!launch(spindle,now))return true;
-     error=float(travelAt(spindle.position(at*10))-double(running?axis.observedTotal:axis.total));
+     error=float(travelAt(sourceAt(spindle,at))-double(running?axis.observedTotal:axis.total));
      if(!running&&hasToTurn(error,now))return true;
      desired=feed+CatchUp::speed(error,float(move.acceleration),float(move.deceleration),feedAccel);
      // Once started, keep moving: at least the start speed, unless the spindle
@@ -227,7 +275,7 @@ struct MotionAxis:MotionState {
  // Go on as another move in the same direction, from the same starting point, without a stop.
  // Only the steps that haven't been granted change. False if it is too late for that.
  IRAM_ATTR bool revise(const Move& next){
-   if(!begun||slowing||withdrawn||next.follow!=move.follow||(next.follow&&(!next.resume||!launched))||
+   if(!begun||slowing||withdrawn||next.follow!=move.follow||next.followAxis!=move.followAxis||(next.follow&&(!next.resume||!launched))||
       next.motor.direction!=move.motor.direction||
       (state!=State::Running&&state!=State::Waiting&&state!=State::Single&&state!=State::Draining))return false;
    const uint32_t end=axis.lookaheadEnd();
@@ -293,6 +341,7 @@ struct MotionService {
  bool stopping=false;
  const std::atomic<bool>& edges; // whether encoder edges are timed
  MotionService(SpindleTracker& s,const std::atomic<bool>& e):spindle(s),edges(e){}
+ IRAM_ATTR bool followsSpindle(unsigned index)const{return channels[index].motion&&channels[index].motion->followsSpindle();}
  IRAM_ATTR bool bind(unsigned index,MotionAxis& m,CommandSlot& slot){
    if(index>=2||channels[index].motion||stopping||slot.state.load(std::memory_order_acquire)!=CommandSlot::Owned||
       m.axis.i!=index||m.state!=MotionAxis::State::Waiting)return false;
@@ -326,8 +375,8 @@ struct MotionService {
    CommandSlot::Progress p{a.lookaheadEnd(),a.total,c.motion->state==MotionAxis::State::Running?(a.s->clock+a.p/2)/a.p:uint32_t(c.motion->pace),
      uint32_t(rest?rest:a.pcReadAfter),a.terminalCount,false,false,c.motion->withdrawn};
    p.launched=c.motion->launched;p.launchCount=int32_t(c.motion->launchCount);p.turned=c.motion->turned;
-   if(m.follow&&spindle.ready&&!spindle.fault&&a.starts&&a.pcReadAfter>=a.pcReadBefore){
-     const float error=float(c.motion->travelAt(spindle.position((rest?rest:(a.pcReadBefore+a.pcReadAfter)/2)*10))-double(rest?a.total:a.observedTotal));
+   if(m.follow&&(m.followAxis||(spindle.ready&&!spindle.fault))&&a.starts&&a.pcReadAfter>=a.pcReadBefore){
+     const float error=float(c.motion->travelAt(c.motion->sourceAt(spindle,rest?rest:(a.pcReadBefore+a.pcReadAfter)/2))-double(rest?a.total:a.observedTotal));
      if(error>-1.e6f&&error<1.e6f&&c.motion->launched){
        p.lineErrorMilli=int32_t(error*1000.f);p.feed=c.motion->feed>0?uint32_t(c.motion->feed+.5f):0;p.following=true;
      }
@@ -351,8 +400,8 @@ struct MotionService {
  IRAM_ATTR bool wake(int64_t wakeAt,bool stop){
    bool any=false,follow=false,fast=false;
    for(auto& c:channels)if(active(c)){
-     any=true;follow|=c.motion->move.follow&&c.motion->state!=MotionAxis::State::Complete;
-     fast|=c.motion->move.follow&&c.motion->fast();
+     any=true;follow|=c.motion->followsSpindle()&&c.motion->state!=MotionAxis::State::Complete;
+     fast|=c.motion->followsSpindle()&&c.motion->fast();
      if(!c.motion->observe()&&!c.draining){cancelAll(c.motion->failure,true);break;}
    }
    if(!any)return true;
@@ -386,6 +435,7 @@ struct MotionService {
        if(!spindle.fit()&&follow)cancelAll("NO_SPINDLE_MODEL",true);
      }
      for(auto& c:channels)if(active(c)&&!stopping){
+       if(c.motion->move.followAxis)c.motion->trackOther();
        if(!permitted(c)){cancelAll("HEARTBEAT",true);break;}
        if(!c.motion->control(spindle,esp_timer_get_time()))cancelAll(c.motion->failure,true);
      }
