@@ -5988,6 +5988,7 @@ void stepperEnable(Axis* a, bool value) {
   }
 }
 
+TaskHandle_t loopTask = nullptr;
 #include "axis_motion.h"
 
 void markAxisOrigin(Axis* a) {
@@ -7333,6 +7334,8 @@ long spindleFromPos(Axis* a, long p) {
 }
 
 bool stepTo(Axis* a, long newPos, bool continuous) {
+  // A jog waits until the axis has left the gears. Modes just try again.
+  for (int ms = 0; a->movingManually && isAxisOwned(a) && ms < 1000; ms++) DELAY(1);
   if (isAxisOwned(a)) return false;
   if (xSemaphoreTake(a->mutex, 10) == pdTRUE) {
     a->continuous = continuous;
@@ -7347,12 +7350,20 @@ bool stepTo(Axis* a, long newPos, bool continuous) {
   return false;
 }
 
+// Keep the axis where the spindle says, between these positions. Call it in every loop.
+bool stepWithSpindle(Axis* a, long low, long high) {
+  return axisFollowGears(a, max(low, a->rightStop), min(high, a->leftStop), double(dupr) * starts * a->motorSteps / a->screwPitch / ENCODER_STEPS_FLOAT);
+}
+
 // Moves the stepper so that the tool is located at the newPos.
 bool stepToContinuous(Axis* a, long newPos) {
+  if (isAxisMovingTo(a, newPos)) return true;
   return stepTo(a, newPos, true);
 }
 
 bool stepToFinal(Axis* a, long newPos) {
+  // Moves of a mode, which runs in loop(), are made by the hardware.
+  if (xTaskGetCurrentTaskHandle() == loopTask && axisOwnerIndex(a) >= 0) return axisMoveTo(a, newPos, max(1L, a->speedMax));
   return stepTo(a, newPos, false);
 }
 
@@ -9118,8 +9129,7 @@ void modeGearbox(Axis* a) {
   if (a->movingManually) {
     return;
   }
-  a->speedMax = LONG_MAX;
-  stepToContinuous(a, posFromSpindle(a, spindlePosAvg, true));
+  stepWithSpindle(a, LONG_MIN, LONG_MAX);
 }
 
 long getJoystickLathePitchAbs() {
@@ -9310,7 +9320,8 @@ void modeTurn(Axis* main, Axis* aux) {
     // Bringing X to starting position.
     if (opSubIndex == 0) {
       stepToFinal(aux, auxPos);
-      if (aux->pos == auxPos) {
+      // The angle below counts on the backlash being taken up.
+      if (aux->pos == auxPos && isAxisAtRest(main)) {
         opSubIndex = 1;
         spindlePosSync = spindleModulo(spindlePosGlobal - spindleFromPos(main, main->posGlobal) + startOffset * (opIndex - 1));
         return; // Instead of jumping to the next step, let spindlePosSync get to 0 first.
@@ -9337,7 +9348,8 @@ void modeTurn(Axis* main, Axis* aux) {
       if (auxTargetPos > aux->leftStop) auxTargetPos = aux->leftStop;
       if (auxTargetPos < aux->rightStop) auxTargetPos = aux->rightStop;
 
-      stepToContinuous(main, mainTargetPos);
+      if (coneRatio == 0 || mode != MODE_THREAD) stepToFinal(aux, auxTargetPos);
+      stepWithSpindle(main, LONG_MIN, LONG_MAX);
       stepToContinuous(aux, auxTargetPos);
       if (main->pos == mainEndStop || (coneRatio != 0 && aux->pos == (opDuprSign > 0 ? auxStartStop : auxEndStop))) {
         opSubIndex = 3;
@@ -9455,10 +9467,7 @@ void modeCut() {
     if (opSubIndex == 1) {
       x.speedMax = LONG_MAX;
       long endPos = endStop - (endStop - startStop) / turnPasses * (turnPasses - opIndex);
-      long xPos = posFromSpindle(&x, spindlePosAvg, true);
-      if (dupr > 0 && xPos > endPos) xPos = endPos;
-      else if (dupr < 0 && xPos < endPos) xPos = endPos;
-      stepToContinuous(&x, xPos);
+      stepWithSpindle(&x, dupr > 0 ? LONG_MIN : endPos, dupr > 0 ? endPos : LONG_MAX);
       if (x.pos == endPos) {
         opSubIndex = 2;
       }
@@ -9523,7 +9532,7 @@ void modeSlot() {
         return;
       }
       z.speedMax = duPerSecondToStepsPerSecond(&z, dupr);
-      stepToContinuous(&z, zEndPos);
+      stepToFinal(&z, zEndPos);
       if (z.pos == zEndPos) {
         opSubIndex = 2;
       }
@@ -9731,12 +9740,16 @@ void processSpindleCounter() {
 // Apply changes requested by the keyboard thread.
 void applySettings() {
   if (nextDuprFlag) {
-    applyDupr();
-    nextDuprFlag = false;
+    if (restAxisGears()) { // Don't stop dead for a new pitch.
+      applyDupr();
+      nextDuprFlag = false;
+    }
   }
   if (nextStartsFlag) {
-    applyStarts();
-    nextStartsFlag = false;
+    if (restAxisGears()) {
+      applyStarts();
+      nextStartsFlag = false;
+    }
   }
   if (z.nextLeftStopFlag) {
     applyLeftStop(&z);
@@ -9893,6 +9906,7 @@ void setup() {
 }
 
 void loop() {
+  loopTask = xTaskGetCurrentTaskHandle();
   if (emergencyStop != ESTOP_NONE) {
     return;
   }
@@ -9902,6 +9916,7 @@ void loop() {
   applySettings();
   processSpindleCounter();
   discountFullSpindleTurns();
+  if (isOn && dupr != 0 && (isGearboxMode() || mode == MODE_TURN || mode == MODE_FACE || mode == MODE_CUT || mode == MODE_THREAD)) prepareAxisGears();
   if (mode == MODE_JOYSTICK && spindlePosSync != 0 && !joystickLatheFeedCommandActive()) {
     cancelJoystickLatheSync();
     resetJoystickLatheFeedPosition();
