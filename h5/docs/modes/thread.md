@@ -2,6 +2,14 @@
 
 Cuts a thread in several passes: external or internal, right-hand or left-hand, with one or more starts, straight or tapered.
 
+**It is made to never cut a straight thread off pitch.** The controller keeps track of where Z is on the thread, from the spindle angle, during the whole cut:
+
+- Every pass follows the same groove, also if the spindle speed changes, or if you stop the operation and start it again.
+- The tool only goes into the work if Z is on the thread. If it isn't, X backs out before the work and the cut starts again.
+- If Z loses the thread during the cut, or you press Stop, X backs out first, with Z still moving.
+
+Not everything is checked for [tapered threads](#tapered-threads) and when [turning the spindle by hand](#turning-the-spindle-by-hand).
+
 ![One cut of a right-hand external thread, with the behavior of Z above the work and the path of the tool below it](../images/thread.png)
 
 This is one cut of a right-hand external thread: one trip of the tool along the thread. With one start, every pass is one cut. Read it from right to left. The bar at the top shows the behavior of Z. The line at the bottom is the path of the tool, where up is into the work. At the numbered points the controller decides whether to go on:
@@ -17,13 +25,13 @@ Pictures such as <img src="../images/buttons/go.png" alt="Go" title="Go" height=
 ### Set up the machine
 
 1. **Set the pitch**, for example `2mm` or `20tpi`. Positive cuts a right-hand thread from right to left. Negative cuts a left-hand thread from left to right.
-2. **Set Z 0.** Move the tool to the start of the thread. Press the Z position <img src="../images/buttons/z-position.png" alt="Z position" title="Z position" height="22" align="top"> / ⌨️`Z` to set the Z value at this point to 0. On the screen, press the number, not the blue Z, which turns the axis off.
-3. **Set the Z stops.** One goes before Z 0, with room for Z to get up to speed: the [lead-in](#lead-in). The other goes at the end of the thread or past it. Room past the thread, the [gutter](#thread-length-and-gutter), lets Z slow down gently. It can be short, and then Z slows down harder, or 0, and then Z stops hard at the stop. Z never goes past its stops. The tool can be at full depth at both of them, so nothing may be in its way there.
+2. **Set Z 0.** Move the tool to where it will start cutting the thread. Press the Z position <img src="../images/buttons/z-position.png" alt="Z position" title="Z position" height="22" align="top"> / ⌨️`Z` to set the Z value at this point to 0. (On the screen, press the number, not the blue Z, which turns the axis off.)
+3. **Set the Z stops.** One goes before Z 0, with room for Z to get up to speed: the [lead-in](#lead-in). The other goes at the end of the thread or past it. Room past the thread, the [gutter](#thread-length-and-gutter), lets Z slow down gently. It can be short, and then Z slows down harder, or 0, and then Z stops hard at the stop. Z never goes past its stops. The tool can be at full depth at both of them, so nothing may be in its way there. See [Lead-in](#lead-in) and [Thread length and gutter](#thread-length-and-gutter) for how much room it needs.
 4. **Set the X stops.** One goes at the surface of the work, the other at full depth. Between cuts X [backs out a little further](#x-stops-and-retract) than the surface.
 
 A [tapered thread](#tapered-threads) needs different stops.
 
-### Answer the questions
+### Set workflow parameters
 
 Press the blue mode button <img src="../images/buttons/mode.png" alt="Mode" title="Mode" height="22" align="top">, which shows the current mode, and choose `THREAD`. On the keyboard that is ⌨️`F6`. Then press Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter` to start, and again to confirm each step:
 
@@ -38,7 +46,7 @@ Press the blue mode button <img src="../images/buttons/mode.png" alt="Mode" titl
 
 ### Cut
 
-The spindle should already be running at the speed for the cut. After you confirm `Go?`, X and Z move to their starting positions right away, and the cutting is automatic. When it is done, the tool is back at the start stops.
+The spindle should already be running at the speed for the cut. After you confirm `Go?`, X and Z move to their starting positions right away, and the cutting is automatic. When it is done, the tool moves back to the endstops at the starting position.
 
 **To stop**, press Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc`. **Z keeps moving until X is out.** See [Stopping](#stopping).
 
@@ -150,12 +158,12 @@ The thread can end in a gutter, right at the Z end stop, or anywhere in between:
 | End of the thread | Z | X |
 |---|---|---|
 | Length set, enough gutter | Slows down at its `Acceleration` setting | Backs out from the end of the thread. This is the diagram |
-| Length set, short gutter | Slows down harder, the shorter the gutter is | Backs out from the end of the thread, but can still be in the work when Z stops |
+| Length set, short gutter | Slows down harder, the shorter the gutter is | Backs out from the end of the thread, but can still be backing out when Z stops |
 | No gutter, or no length set | Follows the spindle up to the end stop and stops hard there | Backs out after Z has stopped |
 
 **A gutter is easier on the lathe.** With a hard stop at a high speed the motor of Z can lose steps. At or below its `Start speed` Z can stop at once anyway.
 
-**If Z stops while the tool is still in the work**, the tool cuts a ring there until X is out. That is fine in a groove, or where a ring at the end of the thread doesn't matter. X usually takes longer to back out than Z takes to slow down, so this can happen even when the controller doesn't say that the gutter is short. In the example of the diagram it asks for 0.92 mm (0.036"), but the tool is only out of the work 1.36 mm (0.054") after the end of the thread, and fully backed out after 2.08 mm (0.082"). The gutter in the diagram is long enough for X to get out first.
+**If Z stops before X is out**, and the gutter isn't cut down to the depth of the thread, the tool cuts a ring there. In a groove like the one in the diagrams it touches nothing. X usually takes longer to back out than Z takes to slow down, so this can happen even when the controller doesn't say that the gutter is short. In the example of the diagram it asks for 0.92 mm (0.036"), but the tool is only back at the surface 1.36 mm (0.054") after the end of the thread, and fully backed out after 2.08 mm (0.082"). The gutter in the diagram is long enough for X to get out first.
 
 Z never goes past its stops. If there is too little room at either end:
 
