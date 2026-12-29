@@ -523,7 +523,7 @@ The last step shows the highest spindle speed, and if something is short:
 
 Both are in mm or inches, for the speed the spindle turns at. If both are short they take turns.
 
-**X is at the depth of the pass before Z sets off**, so both stops need room for the tool at full depth. Z has to be on the thread, within 0.0005", while X can still back out before the work. If it isn't, X backs out, Z stops and the same cut starts again, up to 5 times. After that it waits at the start stop with X clear and suggests what to change, such as `Lower RPM, lead-in 0.95, or Go to retry`. Press 🖥️`mPlay` / ⌨️`Enter` to try the same cut again, 5 more times, or 🖥️`mStop` / ⌨️`Esc` to end.
+**X is at the depth of the pass before Z sets off**, so both stops need room for the tool at full depth. Z has to be on the thread, within 0.0005", while X can still back out before the work. If it isn't, X backs out, Z stops and the same cut starts again, up to 5 times. After that it waits at the start stop with X clear and shows `Lower RPM, add lead-in, or Go to retry`. Press 🖥️`mPlay` / ⌨️`Enter` to try the same cut again, 5 more times, or 🖥️`mStop` / ⌨️`Esc` to end, for example to move the start stop for more lead-in.
 
 **It only refuses to start if the lead-in is too short for Z to get onto the thread at all with room left to back X out**. The highest spindle speed takes that into account. If the spindle turns faster it shows `Slow the spindle down` and waits. If no speed fits, setup says `Not enough room before the thread`.
 

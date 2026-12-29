@@ -629,9 +629,6 @@ bool canClearThread(long travel, double spareSeconds) {
   return travel + spareSeconds * speed + threadClearTravel(speed, threadXDeep()) <= d.cutStart;
 }
 
-// In mm or inches.
-String threadRoundUp(double steps);
-
 // Z isn't on the thread, for example because the spindle changed speed during the run-up, or
 // the lead-in is short. If X can be clear before the work, nothing is lost and it can start again.
 void missedThreadStart(const char* note, long travel) {
@@ -641,14 +638,7 @@ void missedThreadStart(const char* note, long travel) {
   if (d.ask) {
     // The status field fits 41 characters.
     note = "Missed the start 5 times. Go to retry";
-    double enough = threadFullLeadIn(d.launchFeed, threadXDeep());
-    if (d.cutStart < enough) {
-      // Suggest what to change. A slower spindle needs less.
-      static String text;
-      text = "Lower RPM, lead-in " + threadRoundUp(enough) + ", or Go to retry";
-      threadNote = nullptr;
-      note = text.c_str();
-    }
+    if (d.cutStart < threadFullLeadIn(d.launchFeed, threadXDeep())) note = "Lower RPM, add lead-in, or Go to retry";
     opIndexAdvanceFlag = false; // Start pressed from now on is the answer.
   } else if (d.tryAgain) {
     note = "Missed the start, trying again";
