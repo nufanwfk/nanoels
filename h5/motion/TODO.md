@@ -9,19 +9,19 @@ axes with `axis_motion.h`. The others still step from `loop()` or a timer.
 A box is checked when nothing in it uses `stepTo()`, `stepToContinuous()`, `stepToFinal()`,
 `pendingPos` or the timer any more, and it has been tried on a lathe.
 
-- [ ] TURN, FACE and straight THREAD: built, **only run in a desktop model**. All are `modeTurn()`.
+- [ ] TURN, FACE and straight THREAD: built, passed on the bench boards (2026-12-29), not on a lathe yet. All are `modeTurn()`.
       The spindle moves use `stepWithSpindle()`, the others `stepToFinal()`, which the hardware makes
       when a mode calls it from `loop()`
 - [ ] X in a tapered THREAD. It still follows with `stepToContinuous()`, next to Z on the hardware
-- [ ] CUT, SLOT, GEAR and XGEAR: built, **only run in the model**.
+- [ ] CUT, SLOT, GEAR and XGEAR: built, passed on the bench boards.
 - [ ] CONE
 - [ ] ELLIPSE
 - [ ] ASYNC, steps from a timer
 - [ ] Y mode, steps from a timer
 - [ ] Joystick mode
 - [ ] G-code: G0 and G1, and G32
-- [ ] Jogging with the arrows, handwheels, and distances typed on the keypad, for Z and X: built, **only run
-      in the model**, also with GEAR on. They end where the original ends. When a button is released
+- [ ] Jogging with the arrows, handwheels, and distances typed on the keypad, for Z and X: built, passed on
+      the bench boards, also with GEAR on. They end where the original ends. When a button is released
       it slows down over what is left, so harder than the acceleration setting if that is short; the
       original stops dead there. The joystick outside of its mode uses the same code, but hasn't been run,
       and neither has jogging in CONE and ASYNC
