@@ -34,13 +34,14 @@ Press the blue mode button <img src="../images/buttons/mode.png" alt="Mode" titl
 | External or internal, and starts | <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right` changes between external and internal. <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-` changes the number of starts | |
 | Cone ratio | How much the thread tapers. For a straight thread confirm `Cone ratio 0.00000?` without typing anything | [Tapered threads](#tapered-threads) |
 | Thread length | Type it (`1000` is 1.000 mm or 1.000 inch), or move the carriage to the end of the thread now. This decides what happens at the end of the thread. With a length, Z slows down in the gutter. If you confirm without one, the thread goes on to the end stop and Z stops hard there. Not asked for tapered threads | [Setting the length](#setting-the-length) |
-| `Go?` | Check the highest spindle speed, and whether anything is short. Then confirm | [Max RPM](#max-rpm), [messages](#messages) |
+| `Go?` | Turn on the spindle, if it is not already running. The screen then checks the room for that speed. Look at the highest spindle speed, and whether anything is short. Then confirm, which starts the operation | [Max RPM](#max-rpm), [messages](#messages) |
 
 ### Cut
 
-1. **Turn on the spindle.** Everything else is automatic. When it is done, the tool is back at the start stops.
-2. **To skip a pass**, press Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter`. The starts that are left at this depth are not cut.
-3. **To stop**, press Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc`. **Z keeps moving until X is out.** See [Stopping](#stopping).
+The spindle should already be running at the speed for the cut. After you confirm `Go?`, X and Z move to their starting positions right away, and the cutting is automatic. When it is done, the tool is back at the start stops.
+
+- **To skip the other starts at this depth**, press Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter`. The current cut is finished first. Then X goes to the depth of the next pass, beginning with the first start. With only one start this changes nothing. For tapered threads it is [different](#tapered-threads).
+- **To stop**, press Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc`. **Z keeps moving until X is out.** See [Stopping](#stopping).
 
 New stops are used from the next cut on. Pitch and starts can't be changed while it runs.
 
@@ -198,6 +199,7 @@ Setting the X stops:
 - X is fully in before Z sets off, and Z stops hard at the end.
 - Nothing checks that Z is on the thread. Leave enough lead-in, and keep the spindle slow enough for Z to follow.
 - Stop stops both axes at once, with X still in the work.
+- Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter` during a cut moves X to the depth of the next pass at once, in the middle of the cut.
 - The infeed angle isn't used.
 
 ### Fitting a thread
