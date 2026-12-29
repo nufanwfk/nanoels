@@ -3,7 +3,7 @@
 //
 // DIAMOND makes the same cut, but cuts the other hand on the way back, with the spindle still
 // turning the same way, so that the two hands cross. Once X is out, Z goes the rest of the way
-// to its stop on its own if that is faster. It needs the full lead-in and a length.
+// to its stop on its own if that is faster. It needs a length, and room for a lead-in at both ends.
 //
 // Z 0 is where the thread starts, and X starts to back out at its length. The X start stop
 // is the surface of the work, so between cuts X backs out past it by the safe distance.
@@ -11,19 +11,21 @@
 // down between the thread and the other stop. The tool can be at depth in both places.
 // There may be a shoulder at either stop, so it never counts on X being out.
 //
-// With enough lead-in X goes in part way first, and fully once Z is on the thread. With less,
-// X is fully in before Z sets off. With less room at the end Z brakes harder there. Without a
-// length it cuts from Z 0 to the end stop.
+// X goes to the depth of the pass before Z sets off. At the last place where X can still back out
+// before the work, Z has to be on the thread. If it isn't, for example because the spindle
+// changed speed during the run-up, X backs out, Z stops, and the cut starts again. With a
+// short lead-in there is less time to get onto the thread, so that can take a few tries. More
+// lead-in is only suggested.
+// With less room at the end Z brakes harder there. Without a length it cuts from Z 0 to the
+// end stop.
 //
-// It doesn't cut a thread that would be off pitch: the lead-in must be enough for Z to get up
-// to speed and onto the thread. If it isn't, the spindle has to be slower.
+// It never cuts a thread that would be off pitch. If the lead-in is too short even for that, the
+// spindle has to be slower.
 //
 // With an infeed angle, the leading edge of the tool does most of the cutting, see
 // threadInfeedShift().
 //
-// A cut starts when the spindle speed has been steady for a turn. If the speed changes on
-// the way so that Z can't get onto the thread in time, X backs out while it can still be
-// clear before the work, and the cut starts again.
+// A cut starts when the spindle speed has been steady for a turn.
 //
 // Stop backs X out first too, see stopThreadCut(). Pressed again, it stops everything at once.
 //
@@ -38,7 +40,9 @@ int getApproxRpm();
 void setIsOnFromLoop(bool on);
 void beep();
 
-const double THREAD_LAUNCH_DEPTH = 0.5;        // Part of the pass depth that X goes to before the cut.
+const double THREAD_SYNC = 0.108;              // Seconds to get onto the thread after the run-up. Only a suggestion.
+const unsigned long THREAD_JOINED_US = 10000;  // On the thread for this long, not just crossing it.
+const double THREAD_ABORT_SPARE = 0.01;        // Seconds before the last moment for X to get out before the work.
 const double THREAD_TOLERANCE_DU = 127;        // 0.0005" either side of the thread to go in, twice that in the cut.
 const double THREAD_USABLE_ACCELERATION = 0.8; // Keep the rest for following the spindle.
 const int THREAD_START_TRIES = 5;              // For one cut, if Z isn't on the thread in time.
@@ -46,7 +50,9 @@ const double THREAD_STEADY = 0.025;            // Speed range over the last turn
 const unsigned long THREAD_STEADY_WAIT_US = 3000000; // Then go anyway, for lathes that never are.
 const int THREAD_HAND_RPM = 30;                // Slower than this may be by hand, so how far off Z is doesn't matter.
 
-enum CutStep { CUT_CLEAR_X, CUT_GO_TO_START, CUT_LINE_UP, CUT_LAUNCH, CUT_FOLLOW, CUT_ABORT, CUT_GO_BACK, CUT_FINISH };
+const unsigned long THREAD_HAND_WAIT_US = 1500000; // As slow as that for this long to be by hand.
+
+enum CutStep { CUT_CLEAR_X, CUT_GO_TO_START, CUT_LINE_UP, CUT_LAUNCH, CUT_FOLLOW, CUT_ABORT, CUT_GO_BACK, CUT_ASK, CUT_FINISH };
 
 // Positions are in steps that don't change when an axis is zeroed, see fixedPos().
 struct ThreadCut {
@@ -62,17 +68,19 @@ struct ThreadCut {
   long xClear;               // Backed out from the surface.
   // This cut. Travel is in steps from where Z sets off.
   long launch, depth;
-  long commit, cutStart, cutEnd, end;
-  bool xFirst;               // X is fully in before Z sets off.
+  double launchFeed;         // Z steps per second that it was planned for.
+  long cutStart, cutEnd, end;
   bool byHand;               // Slower than THREAD_HAND_RPM since Z set off.
-  bool committed, ended, xIn, xOut;
+  bool committed;            // Z was on the thread at the last place to turn back.
+  bool ended, xOut;
   bool leaving;              // DIAMOND: X is out and Z has left the thread for its stop.
   bool slowed;
-  bool joined;               // Z has been on the thread in this run-up.
-  bool checked;              // Past the last place to back X out before the work.
+  bool joined;               // Z has stayed on the thread, before the cut.
+  unsigned long joinedSince; // In micros(). 0 is not on it.
   unsigned long waitSince;   // For a steady speed, in micros(). 0 is not waiting.
   int tries;                 // Missed starts of this cut.
   bool tryAgain;
+  bool ask;                  // Before the next try, wait for Start.
   bool stopping;             // Stop was pressed.
 };
 ThreadCut threadCut;
@@ -126,6 +134,29 @@ bool threadRefuse(const char* note) {
   return false;
 }
 
+// Something that can't be done or changed while a thread is cut. The note goes away by itself,
+// see applySettings().
+unsigned long threadBlockedMillis = 0;
+
+void showThreadBlocked() {
+  threadBlockedMillis = max(1UL, millis());
+  lcdHashLine3 = LCD_HASH_INITIAL;
+}
+
+// A handwheel or joystick that is ignored. Not for a wheel that only shakes.
+void noteIgnoredMove(const Axis* a, int pulses) {
+  static float turned[3] = {};
+  static unsigned long since[3] = {};
+  if (pulses == 0 || !isThreadCutRunning()) return;
+  int i = a == &z ? 0 : a == &x ? 1 : 2;
+  if (millis() - since[i] > 1000) {
+    turned[i] = 0;
+    since[i] = millis();
+  }
+  turned[i] += pulses;
+  if (fabs(turned[i]) >= max(3.0f, a->pulsePerRevolution / 20)) showThreadBlocked();
+}
+
 // ------------------------------------------------------------------ spindle speed
 
 // Over the last whole turn, so that small speed changes within a turn average out.
@@ -135,6 +166,13 @@ unsigned long threadTurnUs[THREAD_TURN_PARTS + 1];
 int threadTurnSamples = 0; // The newest is at (samples - 1) % size.
 long threadCount = 0;
 int threadAngle = 0;
+long threadPeak = 0;         // The highest count, to notice when it turns backwards.
+bool threadWentBack = false; // The spindle turned backwards, and Z isn't on the thread again yet.
+int threadForwardParts = 0;  // Parts of a turn forwards since then.
+// While it is turned by hand, with pauses. Fast is above THREAD_HAND_RPM.
+unsigned long threadFastUs = 0; // Last time that it was fast, or that the operation started.
+int threadHandParts = 0;        // Parts of a turn forwards since then.
+double threadHandRate = 0;      // The fastest of them, in counts per second.
 
 void watchThreadSpindle() {
   const int size = THREAD_TURN_PARTS + 1;
@@ -143,10 +181,30 @@ void watchThreadSpindle() {
   if (delta < -ENCODER_STEPS_INT / 2) delta += ENCODER_STEPS_INT;
   threadAngle = spindlePosGlobal;
   threadCount += delta;
+  if (threadCount > threadPeak) {
+    threadPeak = threadCount;
+  } else if (threadCount < threadPeak - ENCODER_BACKLASH) { // More than jitter.
+    threadPeak = threadCount;
+    threadTurnSamples = 0;
+    threadWentBack = true;
+    threadForwardParts = 0;
+  }
   if (threadTurnSamples > 0) {
     long since = threadCount - threadTurnCount[(threadTurnSamples - 1) % size];
-    if (since < 0) threadTurnSamples = 0; // Turning backwards.
-    else if (since < ENCODER_STEPS_INT / THREAD_TURN_PARTS) return;
+    if (since < ENCODER_STEPS_INT / THREAD_TURN_PARTS) {
+      return;
+    } else {
+      double rate = since * 1000000.0 / max(1UL, (unsigned long)(micros() - threadTurnUs[(threadTurnSamples - 1) % size]));
+      if (rate * 60 / ENCODER_STEPS_INT >= THREAD_HAND_RPM) {
+        threadFastUs = micros();
+        threadHandParts = 0;
+        threadHandRate = 0;
+      } else {
+        threadHandParts = min(threadHandParts + 1, 1000);
+        threadHandRate = max(threadHandRate, rate);
+      }
+      threadForwardParts = min(threadForwardParts + 1, 1000);
+    }
   }
   threadTurnCount[threadTurnSamples % size] = threadCount;
   threadTurnUs[threadTurnSamples % size] = micros();
@@ -204,13 +262,6 @@ double threadMoveSeconds(const Axis* a, double steps) {
   return 2 * (top - start) / acceleration + max(0.0, steps - ramps) / top;
 }
 
-// Z steps before the thread where X must start going in to be ready in time. It
-// also has to be able to back out from there instead. Feed is in Z steps per second.
-double threadCommitRoom(double feed, double xSteps) {
-  double part = xSteps * max(THREAD_LAUNCH_DEPTH, 1 - THREAD_LAUNCH_DEPTH);
-  return feed * (1.1 * threadMoveSeconds(&x, part + x.backlashSteps) + 0.027) + 2;
-}
-
 double threadRampSteps(double feed) {
   double start = z.speedStart;
   return max(0.0, feed * feed - start * start) / (2 * THREAD_USABLE_ACCELERATION * z.acceleration);
@@ -219,11 +270,6 @@ double threadRampSteps(double feed) {
 // To get up to speed and onto the thread.
 double threadRunUp(double feed) {
   return threadRampSteps(feed) + 0.108 * feed;
-}
-
-// The same, and then for X to go in.
-double threadLeadIn(double feed, double xSteps) {
-  return threadRunUp(feed) + threadCommitRoom(feed, xSteps) + 4;
 }
 
 // How far Z still goes at this speed until X, this deep in the work, is out of it.
@@ -242,24 +288,25 @@ double threadClearTravel(double speed, double xDeep) {
   return travel + speed * seconds - acceleration * seconds * seconds / 2;
 }
 
-// Lead-in with X fully in, from which a missed start can still back out before the work.
-double threadSafeLeadIn(double feed, double xDeep) {
-  return max(threadRunUp(1.1 * feed), threadRampSteps(feed) + threadClearTravel(feed, xDeep));
+// To get up to speed and onto the thread, and then still be able to back X out before the work.
+double threadLeadIn(double feed, double xDeep, double sync) {
+  return threadRampSteps(feed) + sync * feed + threadClearTravel(feed, xDeep) + 4;
 }
 
-// Where Z will be on the thread, if it now moves at this speed this far behind it.
-double threadJoinTravel(double travel, double speed, double error, double feed) {
-  double acceleration = THREAD_USABLE_ACCELERATION * z.acceleration;
-  double faster = speed - feed, top = z.speedManualMove - feed;
-  double squared = acceleration * error + faster * faster / 2;
-  if (squared <= 0) return travel + feed * max(0.0, -faster) / acceleration; // Only has to get up to speed.
-  double most = sqrt(squared), seconds = (2 * most - faster) / acceleration;
-  if (most > top) {
-    if (top <= 0) return INFINITY;
-    double gained = (2 * top * top - faster * faster) / (2 * acceleration);
-    seconds = (2 * top - faster) / acceleration + max(0.0, error - gained) / top;
-  }
-  return travel + feed * seconds + error;
+// While Z speeds up it can still get a little faster before it slows down.
+double threadFasterStill(double speed) {
+  return min(double(z.speedManualMove), speed + 0.022 * z.acceleration);
+}
+
+// With less, Z can't get up to speed, be on the thread and still turn back. It refuses only
+// that. The same as canClearThread() for a run-up without surprises.
+double threadLeastLeadIn(double feed, double xDeep) {
+  return threadRampSteps(feed) + THREAD_JOINED_US * 1e-6 * feed + THREAD_ABORT_SPARE * threadFasterStill(feed) + threadClearTravel(threadFasterStill(feed), xDeep) + 4;
+}
+
+// Enough to get it right the first time. Z can be faster than the thread for a moment, to catch up.
+double threadFullLeadIn(double feed, double xDeep) {
+  return threadLeadIn(1.1 * feed, xDeep, THREAD_SYNC);
 }
 
 // To slow down at the acceleration setting.
@@ -285,14 +332,14 @@ int threadMaxFollowRpm(double lead) {
   return lead <= 0 ? 0 : min(100000.0, z.speedManualMove * 60 / 1.1 / lead);
 }
 
-// The same, and that there is room for. THREAD needs to be on the thread where it starts.
-// DIAMOND also needs the room for X to go in, and to slow down, at both ends.
-int threadMaxRpm(double startRoom, double endRoom, double lead, double xSteps) {
+// The same, and that there is room for. DIAMOND needs the room to start and to slow down at both ends.
+int threadMaxRpm(double startRoom, double endRoom, double lead, double xDeep) {
   int low = 0, high = threadMaxFollowRpm(lead);
   while (low < high) {
     int rpm = (low + high + 1) / 2;
     double feed = 1.1 * rpm * lead / 60;
-    bool fits = mode == MODE_DIAMOND ? max(threadLeadIn(feed, xSteps), threadRunOut(feed)) <= min(startRoom, endRoom) : threadRunUp(feed) <= startRoom;
+    double leadIn = threadLeastLeadIn(feed / 1.1, xDeep);
+    bool fits = mode == MODE_DIAMOND ? max(leadIn, threadRunOut(feed)) <= min(startRoom, endRoom) : leadIn <= startRoom;
     if (fits) low = rpm;
     else high = rpm - 1;
   }
@@ -342,7 +389,7 @@ long threadEndRoom() {
 
 int threadSetupMaxRpm() {
   // Z sets off one step from the stop.
-  return threadMaxRpm(threadStartRoom() - 1, threadEndRoom(), threadLead(), double(x.leftStop) - x.rightStop + threadBackOut());
+  return threadMaxRpm(threadStartRoom() - 1, threadEndRoom(), threadLead(), double(x.leftStop) - x.rightStop);
 }
 
 bool setThreadLength(long steps) {
@@ -400,6 +447,11 @@ bool startThreadCut() {
   threadStopFlag = false;
   readThreadStops();
   threadTurnSamples = 0;
+  threadPeak = threadCount;
+  threadWentBack = false;
+  threadHandParts = 0;
+  threadHandRate = 0;
+  threadFastUs = micros();
   threadAngle = spindlePosGlobal;
   return true;
 }
@@ -468,11 +520,6 @@ double threadInfeedShift() {
   return left * tan(THREAD_INFEED_ANGLE / 10.0 * PI / 180) * z.motorSteps / z.screwPitch;
 }
 
-long threadLaunchX() {
-  if (threadCut.xFirst) return threadCut.depth;
-  return threadCut.xClear + lround((threadCut.depth - threadCut.xClear) * THREAD_LAUNCH_DEPTH);
-}
-
 // Not finer than the encoder can tell.
 float threadTolerance() {
   return max(max(2.0, threadCut.lead / ENCODER_STEPS_INT), THREAD_TOLERANCE_DU * z.motorSteps / z.screwPitch);
@@ -480,17 +527,21 @@ float threadTolerance() {
 
 // Z steps per second at the present spindle speed, 0 if it isn't steady yet.
 double threadFeed() {
-  double feed = threadSpindleRate() * threadCut.lead / ENCODER_STEPS_INT;
+  double rate = threadSpindleRate();
+  // Turned by hand it may never turn a whole turn without a pause. Plan for a bit more than the
+  // fastest pull so far. A motor that starts is above the hand speed by then.
+  if (rate <= 0 && threadHandParts >= 2 && micros() - threadFastUs > THREAD_HAND_WAIT_US) {
+    rate = min(1.5 * threadHandRate, 0.99 * THREAD_HAND_RPM * ENCODER_STEPS_INT / 60);
+  }
+  double feed = rate * threadCut.lead / ENCODER_STEPS_INT;
   if (feed <= 0) setThreadNote("Waiting for spindle");
   return feed;
 }
 
-// THREAD with too little lead-in for X to go in on the way.
-bool threadNeedsXFirst(double feed) {
+// How far the tool is below the surface of the work in this pass.
+long threadXDeep() {
   const ThreadCut& d = threadCut;
-  if (d.bothHands) return false;
-  long room = (threadCutBegin() - threadLaunchPos()) * threadCutDirection();
-  return room < threadLeadIn(1.1 * feed, labs(d.depth - d.xClear));
+  return max(0L, (d.depth - d.xStart) * (d.xFull > d.xStart ? 1 : -1));
 }
 
 // Waits for a steady speed, and then until shortly before the start angle, so that the
@@ -519,25 +570,20 @@ bool launchThreadCut() {
   if (feed <= 0) return false;
   double perCount = d.lead / ENCODER_STEPS_INT;
   int direction = threadCutDirection();
-  double xSteps = labs(d.depth - d.xClear);
   d.launch = fixedPos(&z, z.pos);
   d.end = direction * (threadFarStop() - d.launch);
   d.cutStart = max(0L, direction * (threadCutBegin() - d.launch));
   d.cutEnd = min(d.end, direction * (threadCutFinish() - d.launch));
-  // THREAD has to be on the thread where it starts. By hand too.
-  if (feed > z.speedManualMove || (!d.bothHands && threadRunUp(1.1 * feed) > d.cutStart) ||
-      (d.bothHands && max(threadLeadIn(feed, xSteps), threadRunOut(feed)) > min(d.cutStart, d.end - d.cutEnd))) {
+  d.byHand = feed < THREAD_HAND_RPM * d.lead / 60;
+  double leadIn = d.byHand ? threadRunUp(1.1 * feed) : threadLeastLeadIn(feed, threadXDeep());
+  bool fits = leadIn <= d.cutStart && (!d.bothHands || threadRunOut(feed) <= d.end - d.cutEnd);
+  if (feed > z.speedManualMove || !fits) {
     setThreadNote("Slow the spindle down");
     return false;
   }
-  if (!d.xFirst && threadNeedsXFirst(feed)) {
-    d.xFirst = true; // The spindle got faster.
-    d.step = CUT_LINE_UP;
-    return false;
-  }
-  d.commit = d.xFirst ? max(d.cutStart, long(threadRunUp(1.1 * feed))) : d.cutStart - long(ceil(threadCommitRoom(1.1 * feed, xSteps)));
-  d.byHand = feed < THREAD_HAND_RPM * d.lead / 60;
-  d.committed = d.ended = d.xIn = d.xOut = d.leaving = d.slowed = d.joined = d.checked = false;
+  d.launchFeed = feed;
+  d.committed = d.ended = d.xOut = d.leaving = d.slowed = d.joined = false;
+  d.joinedSince = 0;
 
   // The angle depends on where the motor is, not on zero or the stops, so every pass
   // lands in the same groove. One hand mirrors the other. Starts are spaced from the
@@ -568,7 +614,6 @@ bool launchThreadCut() {
 // with Z still on the thread. Z stops before the stop in any case.
 void abortThreadCut(const char* note) {
   setThreadNote(note);
-  threadCut.xIn = false;
   threadCut.xOut = true;
   threadCut.slowed = false;
   axisSlowToStop(&x); // It may still be going in.
@@ -577,12 +622,6 @@ void abortThreadCut(const char* note) {
     threadCut.slowed = true;
   }
   threadCut.step = CUT_ABORT;
-}
-
-// Before X goes fully in.
-long threadXDeep() {
-  const ThreadCut& d = threadCut;
-  return max(0L, (threadLaunchX() - d.xStart) * (d.xFull > d.xStart ? 1 : -1));
 }
 
 // How fast Z can be during the run-up, this far behind the thread.
@@ -598,33 +637,25 @@ bool canClearThread(long travel, double spareSeconds) {
   double feed = threadRecentRate(2) * d.lead / ENCODER_STEPS_INT;
   double error = max(0.0f, axisReport(&z).error);
   double speed = threadRunUpSpeed(travel, error, feed);
-  // It can still speed up a little before it slows down.
-  if (speed < feed || error > 2 * threadTolerance()) speed = min(double(z.speedManualMove), speed + 0.022 * z.acceleration);
+  if (speed < feed || error > 2 * threadTolerance()) speed = threadFasterStill(speed);
   return travel + spareSeconds * speed + threadClearTravel(speed, threadXDeep()) <= d.cutStart;
 }
 
-// Looks ahead during the run-up. A speed change may pass, so it only decides at the last
-// place where X can still be clear before the work, and from there on.
-bool willMissThread(long travel, const AxisReport& report) {
-  ThreadCut& d = threadCut;
-  if (d.byHand || !report.following) return false;
-  double feed = threadRecentRate(2) * d.lead / ENCODER_STEPS_INT;
-  if (feed <= 0) return false;
-  if (fabs(report.error) <= threadTolerance()) d.joined = true;
-  if (!d.checked && canClearThread(travel, 0.01)) return false;
-  // Errors take a little longer to settle than to close.
-  double settle = d.checked ? 0 : 0.03 * feed;
-  d.checked = true;
-  if (d.joined && fabs(report.error) <= 2 * threadTolerance()) return false;
-  return threadJoinTravel(travel, d.joined ? feed : threadRunUpSpeed(travel, report.error, feed), report.error, feed) + settle > d.commit;
-}
-
-// Z isn't on the thread, for example because the spindle changed speed during the run-up.
-// If X can be clear before the work, nothing is lost and it can start again.
+// Z isn't on the thread, for example because the spindle changed speed during the run-up, or
+// the lead-in is short. If X can be clear before the work, nothing is lost and it can start again.
 void missedThreadStart(const char* note, long travel) {
   ThreadCut& d = threadCut;
-  d.tryAgain = canClearThread(travel, 0) && ++d.tries < THREAD_START_TRIES;
-  abortThreadCut(d.tryAgain ? "Missed the start, trying again" : note);
+  d.tryAgain = canClearThread(travel, 0);
+  d.ask = d.tryAgain && ++d.tries >= THREAD_START_TRIES;
+  if (d.ask) {
+    // The status field fits 41 characters.
+    note = "Missed the start 5 times. Go to retry";
+    if (d.cutStart < threadFullLeadIn(d.launchFeed, threadXDeep())) note = "Lower RPM, add lead-in, or Go to retry";
+    opIndexAdvanceFlag = false; // Start pressed from now on is the answer.
+  } else if (d.tryAgain) {
+    note = "Missed the start, trying again";
+  }
+  abortThreadCut(note);
 }
 
 // Whether Z gets to the stop sooner if it leaves the thread. It has to stop in between.
@@ -642,17 +673,23 @@ bool watchThreadCut() {
   ThreadCut& d = threadCut;
   AxisReport report = axisReport(&z);
   long travel = threadCutDirection() * (fixedPos(&z, report.pos) - d.launch);
-  // Stricter before the cut, as long as it can start again.
-  bool strict = !d.committed && canClearThread(travel, 0);
   // Not by hand after all, or the spindle was still speeding up. Averaged over half a turn,
   // as a pull by hand can be quick.
   bool spedUp = d.byHand && threadRecentRate(THREAD_TURN_PARTS / 2) * 60 / ENCODER_STEPS_INT > THREAD_HAND_RPM;
   if (spedUp) d.byHand = false;
-  bool off = !d.byHand && (!report.following || fabs(report.error) > (strict ? 1 : 2) * threadTolerance());
+  // One turn to be on the thread again, or at most three.
+  if (threadForwardParts >= THREAD_TURN_PARTS && (fabs(report.error) <= threadTolerance() || threadForwardParts >= 3 * THREAD_TURN_PARTS)) threadWentBack = false;
+  // When the spindle turns back in the cut, Z is late while it takes up its backlash. That isn't a
+  // lost thread: Z goes back and forth in step with the spindle. Before the cut it has to be on it.
+  bool off = !d.byHand && !(threadWentBack && d.committed) && (!report.following || fabs(report.error) > 2 * threadTolerance());
+  if (!d.committed) {
+    if (!report.following || fabs(report.error) > threadTolerance()) d.joinedSince = 0;
+    else if (d.joinedSince == 0) d.joinedSince = max((unsigned long)1, (unsigned long)micros());
+    d.joined = d.joinedSince != 0 && micros() - d.joinedSince >= THREAD_JOINED_US;
+  }
   if (!d.ended) {
     if (travel >= d.cutEnd) {
       d.ended = d.xOut = true;
-      d.xIn = false;
     } else if (!report.busy) {
       bool before = !d.committed;
       d.committed = false;
@@ -665,15 +702,17 @@ bool watchThreadCut() {
     } else if (off && d.committed) {
       abortThreadCut("Lost the thread");
       return false;
-    } else if (!d.committed && ((off && travel >= d.commit) || willMissThread(travel, report))) {
-      missedThreadStart("Not on the thread in time", travel);
-      return false;
-    } else if (!d.committed && travel >= d.commit) {
-      d.committed = d.xIn = true;
+    } else if (!d.committed && (d.byHand ? travel >= d.cutStart : !canClearThread(travel, THREAD_ABORT_SPARE))) {
+      // The last place where X can still be out before the work. A speed change may pass, so it
+      // isn't decided sooner.
+      if (!d.byHand && !d.joined) {
+        missedThreadStart("Not on the thread in time", travel);
+        return false;
+      }
+      d.committed = true;
       d.tries = 0;
     }
   }
-  if (d.xIn && threadSend(&x, d.depth)) d.xIn = false;
   if (d.xOut && threadSend(&x, d.xClear)) d.xOut = false;
   if (!d.ended || d.xOut || axisReport(&x).busy) return false;
   if (d.bothHands && !d.leaving && report.busy && isLeavingFaster(d.end - travel)) {
@@ -696,7 +735,7 @@ void stopThreadCut() {
       break;
     case CUT_FOLLOW: {
       long travel = threadCutDirection() * (fixedPos(&z, axisReport(&z).pos) - d.launch);
-      // Z may be in the work before the thread is checked, if X went in first.
+      // By hand Z may be in the work before that.
       if (travel > 0 && !canClearThread(travel, 0)) d.committed = true;
       abortThreadCut("Stopped");
       break;
@@ -738,20 +777,12 @@ void modeThreading() {
       if (!threadMoved(&z, d.stopStart)) break;
       if (opIndex == 0) opIndex = 1;
       d.step = opIndex > threadPasses() * starts ? CUT_FINISH : CUT_LINE_UP;
-      d.xFirst = false;
       break;
     case CUT_LINE_UP: {
-      if (!d.bothHands) {
-        readThreadStops();
-        d.depth = threadPassDepth();
-        double feed = d.xFirst ? 0 : threadFeed();
-        if (!d.xFirst && feed <= 0) break;
-        d.xFirst = d.xFirst || threadNeedsXFirst(feed);
-      } else {
-        d.depth = threadPassDepth();
-      }
+      if (!d.bothHands) readThreadStops();
+      d.depth = threadPassDepth();
       bool zReady = threadMoved(&z, threadLaunchPos());
-      bool xReady = threadMoved(&x, threadLaunchX());
+      bool xReady = threadMoved(&x, d.depth);
       if (xReady && zReady) d.step = CUT_LAUNCH;
       break;
     }
@@ -760,7 +791,7 @@ void modeThreading() {
         // The stops may have changed while it waited for the spindle.
         readThreadStops();
         d.depth = threadPassDepth();
-        if (!threadMoved(&z, threadLaunchPos()) || !threadMoved(&x, threadLaunchX())) break;
+        if (!threadMoved(&z, threadLaunchPos()) || !threadMoved(&x, d.depth)) break;
       }
       if (launchThreadCut()) d.step = CUT_FOLLOW;
       break;
@@ -791,10 +822,17 @@ void modeThreading() {
       setIsOnFromLoop(false);
       if (!d.stopping) beepFlag = true;
       break;
-    case CUT_GO_BACK: // X is clear. The same cut again.
-      if (!threadMoved(&z, threadLaunchStop())) break;
-      d.xFirst = false;
-      d.step = CUT_LINE_UP;
+    case CUT_GO_BACK: // The same cut again. X may have been moved during CUT_ASK.
+      if (!threadMoved(&x, d.xClear) || !threadMoved(&z, threadLaunchStop())) break;
+      d.step = d.ask ? CUT_ASK : CUT_LINE_UP;
+      if (d.ask) beepFlag = true;
+      break;
+    case CUT_ASK: // X is clear and Z at its stop, until Start or Stop is pressed.
+      if (!opIndexAdvanceFlag) break;
+      opIndexAdvanceFlag = d.ask = false;
+      d.tries = 0;
+      setThreadNote(nullptr);
+      d.step = CUT_GO_BACK;
       break;
     case CUT_FINISH: // Z is at a stop, away from the thread.
       if (!threadMoved(&x, d.xStart)) break;
@@ -818,6 +856,7 @@ String threadLengthPrompt(long steps) {
 
 // Empty to show what the other pass modes show.
 String threadMessage() {
+  if (isOn && threadBlockedMillis != 0) return "Stop the job first";
   bool asks = threadAsksLength();
   if (asks && inNumpad) return threadLengthPrompt(threadTypedLength());
   bool jogged = asks && fixedPos(&z, z.pos) != threadNotePos;
@@ -852,17 +891,23 @@ String threadShortage(const char* what, double have, double needs) {
 String threadGoText() {
   int maxRpm = threadSetupMaxRpm();
   String text = "Max " + String(maxRpm) + " RPM";
-  if (mode == MODE_DIAMOND) return text;
   int rpm = getApproxRpm();
   double feed = 1.1 * (rpm > 0 ? min(rpm, maxRpm) : maxRpm) * threadLead() / 60;
-  bool hardStop = threadLength == 0;
-  bool gutter = hardStop || (feed > z.speedStart && threadEndRoom() < threadRunOut(feed));
-  double safeLeadIn = threadSafeLeadIn(feed / 1.1, double(x.leftStop) - x.rightStop);
-  bool leadIn = threadStartRoom() < safeLeadIn;
+  bool bothHands = mode == MODE_DIAMOND; // It always has room to slow down.
+  bool hardStop = !bothHands && threadLength == 0;
+  bool gutter = hardStop || (!bothHands && feed > z.speedStart && threadEndRoom() < threadRunOut(feed));
+  double xDeep = double(x.leftStop) - x.rightStop, enough = threadFullLeadIn(feed / 1.1, xDeep);
+  double room = bothHands ? min(threadStartRoom(), threadEndRoom()) : threadStartRoom();
+  bool leadIn = room < enough; // It can take a few tries.
   // The line has room for one of them, so take turns.
   if (gutter && leadIn) gutter = threadGoTurn();
   if (gutter && hardStop) return text + ". Hard stop at end";
   if (gutter) return text + ". " + threadShortage("Gutter", threadEndRoom(), threadRunOut(feed));
-  if (leadIn) return text + ". " + threadShortage("Lead-in", threadStartRoom(), safeLeadIn);
+  if (leadIn) {
+    text += ". Lead-in " + threadRoundUp(threadLeastLeadIn(feed / 1.1, xDeep)) + "+";
+    String best = ", best " + threadRoundUp(enough);
+    // The status field fits 41 characters, with "Go? " in front.
+    if (text.length() + best.length() <= 37) text += best;
+  }
   return text;
 }
