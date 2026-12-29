@@ -12,13 +12,14 @@ A box is checked when nothing in it uses `stepTo()`, `stepToContinuous()`, `step
 - [ ] TURN, FACE and straight THREAD: built, passed on the bench boards (2026-12-29), not on a lathe yet. All are `modeTurn()`.
       The spindle moves use `stepWithSpindle()`, the others `stepToFinal()`, which the hardware makes
       when a mode calls it from `loop()`
-- [ ] X in a tapered THREAD. It still follows with `stepToContinuous()`, next to Z on the hardware
+- [ ] X in a tapered THREAD, and CONE: built, **only run in a desktop model**. X follows the steps that
+      Z made, with `axisFollowAxis()`
 - [ ] CUT, SLOT, GEAR and XGEAR: built, passed on the bench boards.
-- [ ] CONE
 - [ ] ELLIPSE
-- [ ] ASYNC, steps from a timer
+- [ ] ASYNC: built, **only run in the model**. It has a ramp now, and ends at the manual speed
 - [ ] Y mode, steps from a timer
-- [ ] Joystick mode
+- [ ] Joystick mode: its feed is built, **only run in the model** and with the directions from a script.
+      An axis that changes direction slows down first; the original stops it dead
 - [ ] G-code: G0 and G1, and G32
 - [ ] Jogging with the arrows, handwheels, and distances typed on the keypad, for Z and X: built, passed on
       the bench boards, also with GEAR on. They end where the original ends. When a button is released
@@ -48,7 +49,8 @@ without this branch and with the hardware when both are merged. Keep it that way
       time, it slows down and starts another move
 - [x] `axisFollowGears()`: along the spindle both ways from wherever the axis is, between two stops.
       Asked in every loop, as the original does. It isn't in `axis-motion`
-- [ ] `axisFollowAxis()`, Z and X in proportion, for CONE and tapered threads
+- [x] `axisFollowAxis()`, Z and X in proportion, for CONE and tapered threads. It is asked for in every
+      loop here. The one in `axis-motion` is asked for once, and nothing uses it
 - [ ] `path_motion.h`, for G-code and ELLIPSE. Until then its steps come from `moveAxis()`
 - [ ] The Y axis. Only Z and X have an owner in `axisOwnerIndex()`. Each axis also needs one of
       the four pulse counters to count its real steps. The spindle, Z, X and the Z handwheel use

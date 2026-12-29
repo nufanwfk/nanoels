@@ -6165,7 +6165,8 @@ void taskWiFi(void *param) {
 }
 
 void setAsyncTimerEnable(bool value) {
-  if (value) {
+  // Only for Y. In ASYNC mode the hardware makes the steps.
+  if (value && mode == MODE_Y) {
     timerStart(async_timer);
   } else {
     timerStop(async_timer);
@@ -7691,8 +7692,12 @@ bool stepTo(Axis* a, long newPos, bool continuous) {
 }
 
 // Steps for each encoder count.
+double spindleRatioWithModePitch(const Axis* a, long pitch) {
+  return double(pitch) * starts * a->motorSteps / a->screwPitch / ENCODER_STEPS_FLOAT;
+}
+
 double spindleRatio(const Axis* a) {
-  return double(dupr) * starts * a->motorSteps / a->screwPitch / ENCODER_STEPS_FLOAT;
+  return spindleRatioWithModePitch(a, dupr);
 }
 
 // Keep the axis where the spindle says, between these positions. Call it in every loop.
@@ -7700,9 +7705,28 @@ bool stepWithSpindle(Axis* a, long low, long high) {
   return axisFollowGears(a, max(low, a->rightStop), min(high, a->leftStop), spindleRatio(a));
 }
 
+// Keep the axis at offset plus ratio steps for each step of lead, from where lead really is. Within
+// the stops of both. Call it in every loop.
+bool stepWithAxis(Axis* a, const Axis* lead, double ratio, long offset) {
+  long low = a->rightStop;
+  long high = a->leftStop;
+  // Also stop where lead does.
+  if (lead->leftStop != LONG_MAX) {
+    long stop = offset + lround(lead->leftStop * ratio);
+    if (ratio > 0) high = min(high, stop);
+    else low = max(low, stop);
+  }
+  if (lead->rightStop != LONG_MIN) {
+    long stop = offset + lround(lead->rightStop * ratio);
+    if (ratio > 0) low = max(low, stop);
+    else high = min(high, stop);
+  }
+  return axisFollowAxis(a, lead, low, high, ratio, offset);
+}
+
 // Moves the stepper so that the tool is located at the newPos.
 bool stepToContinuous(Axis* a, long newPos) {
-  if (isAxisMovingTo(a, newPos)) return true;
+  if (isAxisMovingTo(a, newPos) || isAxisFollowing(a)) return true;
   return stepTo(a, newPos, true);
 }
 
@@ -7735,6 +7759,7 @@ unsigned int getTimerLimit() {
 }
 
 void updateAsyncTimerSettings() {
+  if (mode != MODE_Y) return;
   // dupr and therefore direction can change while we're in async mode.
   setDir(getAsyncAxis(), dupr > 0);
 
@@ -7797,6 +7822,8 @@ bool moveGearboxAxisManually(Axis* a, int pulseDelta, int sign) {
 long getManualMoveTargetPos(Axis* a, int sign) {
   long target;
   if (axisRequestTarget(a, &target)) return sign * (target - a->pos) > 0 ? target : a->pos;
+  // It follows the spindle or another axis, and has no target of its own.
+  if (isAxisOwned(a)) return a->pos;
   // pendingPos is motor travel; convert it back to the intended tool position.
   if (sign > 0 && a->pendingPos > 0) return a->motorPos + a->pendingPos;
   if (sign < 0 && a->pendingPos < 0) return a->motorPos + a->pendingPos + a->backlashSteps;
@@ -7865,9 +7892,6 @@ void taskMoveZ(void *param) {
       waitForPendingPos0(&z);
       if (isOn && mode == MODE_CONE) {
         markOriginOrEmergencyStop();
-      } else if (isOn && mode == MODE_ASYNC) {
-        // Restore async direction.
-        updateAsyncTimerSettings();
       }
     }
     z.movingManually = false;
@@ -9469,6 +9493,7 @@ bool startJoystickLatheFeedSync(Axis* a, long pitch) {
 
 bool rebaseJoystickLatheAxis(Axis* a, long pitch) {
   if (pitch == 0) return true;
+  cancelAxisMotion(a);
   if (xSemaphoreTake(a->mutex, 10) != pdTRUE) {
     beepFlag = true;
     return false;
@@ -9518,6 +9543,11 @@ long getJoystickLathePitchForAxis(Axis* a, long zPitch, long xPitch) {
   return a == &z ? zPitch : xPitch;
 }
 
+// Stays where it is without a pitch.
+void stepWithPitch(Axis* a, long pitch) {
+  if (pitch != 0) axisFollowGears(a, a->rightStop, a->leftStop, spindleRatioWithModePitch(a, pitch));
+}
+
 void modeJoystick() {
   int zDirection = z.movingManually ? 0 : joystickLatheDirectionZ;
   int xDirection = x.movingManually ? 0 : joystickLatheDirectionX;
@@ -9541,6 +9571,12 @@ void modeJoystick() {
   long previousXPitch = joystickLathePitchX;
   bool feedChanged = zPitch != joystickLathePitchZ || xPitch != joystickLathePitchX ||
       zDirection != joystickLatheFeedSignZ || xDirection != joystickLatheFeedSignX;
+  if (feedChanged && ((zPitch != previousZPitch && !isAxisAtRest(&z)) || (xPitch != previousXPitch && !isAxisAtRest(&x)))) {
+    // What changes has to stop first. The other axis goes on.
+    if (zPitch == previousZPitch) stepWithPitch(&z, zPitch);
+    if (xPitch == previousXPitch) stepWithPitch(&x, xPitch);
+    return;
+  }
   if (feedChanged && (joystickLathePitchZ != 0 || joystickLathePitchX != 0 || zPitch != 0 || xPitch != 0)) {
     if (zPitch != 0 || xPitch != 0) {
       if (joystickLatheThreadLocked) {
@@ -9575,17 +9611,13 @@ void modeJoystick() {
   joystickLathePitchZ = zPitch;
   joystickLathePitchX = xPitch;
 
-  if (zPitch == 0 && xPitch == 0) {
-    return;
-  }
-  if (zPitch != 0) {
-    z.speedMax = LONG_MAX;
-    stepToContinuous(&z, posFromSpindleWithModePitch(&z, spindlePosAvg, true, zPitch));
-  }
-  if (xPitch != 0) {
-    x.speedMax = LONG_MAX;
-    stepToContinuous(&x, posFromSpindleWithModePitch(&x, spindlePosAvg, true, xPitch));
-  }
+  stepWithPitch(&z, zPitch);
+  stepWithPitch(&x, xPitch);
+}
+
+// Z moves at the speed of the pitch in each second, without the spindle.
+void modeAsync() {
+  axisRun(&z, z.rightStop, z.leftStop, lround(double(dupr) * z.motorSteps / z.screwPitch));
 }
 
 long auxSafeDistance, startOffset;
@@ -9667,6 +9699,7 @@ void modeTurn(Axis* main, Axis* aux) {
       if (mode == MODE_THREAD && coneRatio != 0) {
         float coneEffectRatio = -coneRatio / 2 / main->motorSteps * aux->motorSteps / aux->screwPitch * main->screwPitch * (auxForward ? 1 : -1);
         auxTargetPos = auxPos + round(mainTargetPos * coneEffectRatio);
+        stepWithAxis(aux, main, coneEffectRatio, auxPos);
       }
 
       if (auxTargetPos > aux->leftStop) auxTargetPos = aux->leftStop;
@@ -9724,44 +9757,17 @@ void modeCone() {
     return;
   }
 
-  // TODO: calculate maximum speeds and accelerations to avoid potential desync.
-  x.speedMax = LONG_MAX;
-  z.speedMax = LONG_MAX;
-
-  // Respect limits of both axis by translating them into limits on spindlePos value.
-  long spindle = spindlePosAvg;
-  long spindleMin = LONG_MIN;
-  long spindleMax = LONG_MAX;
-  if (z.leftStop != LONG_MAX) {
-    (dupr > 0 ? spindleMax : spindleMin) = spindleFromPos(&z, z.leftStop);
-  }
-  if (z.rightStop != LONG_MIN) {
-    (dupr > 0 ? spindleMin: spindleMax) = spindleFromPos(&z, z.rightStop);
-  }
+  // Respect limits of both axis by translating those of X into limits for Z.
+  long zLow = LONG_MIN;
+  long zHigh = LONG_MAX;
   if (x.leftStop != LONG_MAX) {
-    long lim = spindleFromPos(&z, round(x.leftStop / zToXRatio));
-    if (zToXRatio < 0) {
-      (dupr > 0 ? spindleMin: spindleMax) = lim;
-    } else {
-      (dupr > 0 ? spindleMax : spindleMin) = lim;
-    }
+    (zToXRatio > 0 ? zHigh : zLow) = round(constrain(x.leftStop / zToXRatio, -1e9f, 1e9f));
   }
   if (x.rightStop != LONG_MIN) {
-    long lim = spindleFromPos(&z, round(x.rightStop / zToXRatio));
-    if (zToXRatio < 0) {
-      (dupr > 0 ? spindleMax : spindleMin) = lim;
-    } else {
-      (dupr > 0 ? spindleMin: spindleMax) = lim;
-    }
+    (zToXRatio > 0 ? zLow : zHigh) = round(constrain(x.rightStop / zToXRatio, -1e9f, 1e9f));
   }
-  if (spindle > spindleMax) {
-    spindle = spindleMax;
-  } else if (spindle < spindleMin) {
-    spindle = spindleMin;
-  }
-
-  stepToContinuous(&z, posFromSpindle(&z, spindle, true));
-  stepToContinuous(&x, round(z.pos * zToXRatio));
+  stepWithSpindle(&z, zLow, zHigh);
+  stepWithAxis(&x, &z, zToXRatio, 0);
 }
 
 void modeCut() {
@@ -10255,7 +10261,7 @@ void loop() {
   applySettings();
   processSpindleCounter();
   discountFullSpindleTurns();
-  if (isOn && dupr != 0 && (isGearboxMode() || mode == MODE_TURN || mode == MODE_FACE || mode == MODE_CUT || mode == MODE_THREAD)) prepareAxisGears();
+  if (isOn && dupr != 0 && (isGearboxMode() || mode == MODE_TURN || mode == MODE_FACE || mode == MODE_CUT || mode == MODE_THREAD || mode == MODE_CONE || mode == MODE_JOYSTICK)) prepareAxisGears();
   if (mode == MODE_JOYSTICK && spindlePosSync != 0 && !joystickLatheFeedCommandActive()) {
     cancelJoystickLatheSync();
     resetJoystickLatheFeedPosition();
@@ -10269,6 +10275,8 @@ void loop() {
     modeGearbox(&z);
   } else if (mode == MODE_XGEAR) {
     modeGearbox(&x);
+  } else if (mode == MODE_ASYNC) {
+    modeAsync();
   } else if (mode == MODE_JOYSTICK) {
     modeJoystick();
   } else if (mode == MODE_TURN) {

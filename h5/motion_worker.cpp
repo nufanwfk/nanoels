@@ -65,7 +65,7 @@ void captureTask(void*){
 // not need them.
 __attribute__((always_inline)) inline bool ready(unsigned i,SpindleTracker& spindle){
  return slots[i].state.load(std::memory_order_acquire)==CommandSlot::Published&&
-   (!slots[i].command.follow||(slots[i].command.resume?spindle.usable():spindle.steady()));
+   (!slots[i].command.follow||slots[i].command.followAxis||(slots[i].command.resume?spindle.usable():spindle.steady()));
 }
 void IRAM_ATTR __attribute__((noinline)) accept(MotionService& service,unsigned i){
  Move move;
@@ -86,7 +86,7 @@ void IRAM_ATTR __attribute__((noinline)) runMoves(MotionService& service){
    for(unsigned i=0;i<2;++i)if(service.channels[i].motion&&service.channels[i].done)service.clear(i);
    // Nothing follows the spindle now, so it can start again after bad readings, or
    // when edges have just been turned on.
-   if((spindle.fault||trackedRuns!=captureRuns.load(std::memory_order_relaxed))&&!(service.channels[0].motion&&axes[0].move.follow)&&!(service.channels[1].motion&&axes[1].move.follow)){trackedRuns=captureRuns.load();spindle.recover();}
+   if((spindle.fault||trackedRuns!=captureRuns.load(std::memory_order_relaxed))&&!service.followsSpindle(0)&&!service.followsSpindle(1)){trackedRuns=captureRuns.load();spindle.recover();}
    // A new move for a free axis, with the other one already renewed.
    for(unsigned i=0;i<2;++i)if(!service.channels[i].motion&&!service.stopping&&ready(i,spindle))accept(service,i);
  }
@@ -121,6 +121,7 @@ bool startWorker(int zStep,int xStep,uint32_t pulse,uint32_t gap){
  pins[0]=gpio_num_t(zStep);pins[1]=gpio_num_t(xStep);
  for(unsigned i=0;i<2;++i){
    if(!axes[i].axis.attach(i,MotionAxis::clockHz))return false;
+   axes[i].other=&axes[1-i];
    axes[i].lowTicks=pulse*(MotionAxis::clockHz/10000000);axes[i].gapTicks=gap*(MotionAxis::clockHz/10000000);
    ownStepPin(i,false);
  }

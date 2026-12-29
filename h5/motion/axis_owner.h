@@ -78,9 +78,13 @@ struct AxisOwner {
  CommandSlot& slot;
  bool published=false,follows=false; // whether the move follows the spindle
  CommandSlot::Progress last{}; // latest report
+ int32_t toolStart=0; // See Move. At rest: where the tool is now.
  explicit AxisOwner(CommandSlot& s):slot(s){}
 
- bool admitLocked(::Axis& a,const Move& move,uint32_t nowUs){
+ // What to add to a tool position to get the one that the hardware goes by.
+ int32_t offsetLocked(const ::Axis& a)const{return toolStart-(published?ledger.move.initial.pos.tool:int32_t(a.pos));}
+ bool admitLocked(::Axis& a,Move& move,uint32_t nowUs){
+   move.toolStart=toolStart;
    if(published||!move.valid()||!ledger.claimLocked(a,move.motor))return false;
    if(!slot.publish(move,nowUs)){
      // No publication, therefore no possibility of a worker pulse.
@@ -95,7 +99,8 @@ struct AxisOwner {
  }
  bool active()const{return published;}
  SignedMove next{}; // The move that was sent as a change.
- bool reviseLocked(const Move& move){
+ bool reviseLocked(Move& move){
+   move.toolStart=toolStart;
    if(!published||!slot.revise(move))return false;
    next=move.motor;return true;
  }
@@ -123,6 +128,7 @@ struct AxisOwner {
      if(!slot.snapshot(p)||!settleRevisionLocked(a)||
         !ledger.retireLocked(a,p.authorized,p.terminal,p.actual,p.idle,p.settled,p.cancelled)||
         !slot.acknowledge()){slot.withdraw();return false;}
+     toolStart+=int32_t(a.pos)-ledger.move.initial.pos.tool;
      last=p;published=false;return true;
    }
    if(slot.snapshot(p)){
