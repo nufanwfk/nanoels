@@ -22,7 +22,7 @@ A box is checked when nothing in it uses `stepTo()`, `stepToContinuous()`, `step
 - [ ] Joystick mode: its feed is built, passed on the bench boards with the directions from a script.
       An axis that changes direction slows down first; the original stops it dead
 - [ ] G-code. All of it in the `gcode` branch, G32 too, only uses `path_motion.h` and `axis_motion.h`, so with
-      both merged it runs on the hardware: built, **only run in a desktop model**. In this branch alone it is
+      both merged it runs on the hardware: built, passed on the bench boards. In this branch alone it is
       still the old G-code, which steps the old way. Merge `gcode` before the old stepping is removed
 - [ ] Jogging with the arrows, handwheels, and distances typed on the keypad, for Z and X: built, passed on
       the bench boards, also with GEAR on. They end where the original ends. When a button is released
