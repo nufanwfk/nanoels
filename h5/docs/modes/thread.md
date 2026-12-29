@@ -20,6 +20,7 @@ Pictures such as <img src="../images/buttons/go.png" alt="Go" title="Go" height=
 2. **Set Z 0.** Move the tool to the start of the thread. Press the Z position <img src="../images/buttons/z-position.png" alt="Z position" title="Z position" height="22" align="top"> / ⌨️`Z` to set the Z value at this point to 0. On the screen, press the number, not the blue Z, which turns the axis off.
 3. **Set the Z stops.** One goes before Z 0, with room for Z to get up to speed: the [lead-in](#lead-in). The other goes at the end of the thread or past it. Room past the thread, the [gutter](#thread-length-and-gutter), lets Z slow down gently. It can be short, and then Z slows down harder, or 0, and then Z stops hard at the stop. Z never goes past its stops.
 4. **Set the X stops.** One goes at the surface of the work, the other at full depth. Between cuts X [backs out a little further](#x-stops-and-retract) than the surface.
+5. **Optional: decide where the thread ends**, if that is before the Z end stop. You set it in the questions below, by typing the length or by moving the carriage to the end of the thread. **Wait for the question before you move there**, see [setting the length](#setting-the-length).
 
 A [tapered thread](#tapered-threads) needs different stops.
 
@@ -33,7 +34,7 @@ Press the blue mode button <img src="../images/buttons/mode.png" alt="Mode" titl
 | Spring passes | The same way. `0` for none | [Passes](#passes) |
 | External or internal, and starts | <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right` changes between external and internal. <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-` changes the number of starts | |
 | Cone ratio | Just confirm for a straight thread | [Tapered threads](#tapered-threads) |
-| Thread length | Type it (`1000` is 1.000 mm or 1.000 inch), or move the tool to the end of the thread. Just confirm to thread up to the end stop. Not asked for tapered threads | [Thread length](#thread-length-and-gutter) |
+| Thread length | Type it (`1000` is 1.000 mm or 1.000 inch), or move the carriage to the end of the thread now. Just confirm to thread up to the end stop. Not asked for tapered threads | [Setting the length](#setting-the-length) |
 | `Go?` | Check the highest spindle speed, and whether anything is short. Then confirm | [Max RPM](#max-rpm), [messages](#messages) |
 
 ### Cut
@@ -111,6 +112,16 @@ These are points 2 and 3 in the picture, and the steady speed of point 1.
 The last step of the setup shows a speed, such as `Max 2198 RPM`. **This is only what Z can do, not a speed to cut at.** It is the highest spindle speed at which Z can keep up with the thread and the lead-in is long enough, with 10% in hand. The controller doesn't know what your spindle, chuck, tool and material can take.
 
 For a fine thread the number can be surprisingly high, because Z hardly moves in a turn. With the default `Machine Config` and a lead-in of 10 mm (0.394"), 32 TPI (0.79 mm) shows about 2200 RPM. For a coarse thread or many starts it can be the real limit.
+
+### Setting the length
+
+The length is measured from Z 0. When setup asks for it, there are three ways to answer:
+
+- **Type it.** `1000` is 1.000 mm or 1.000 inch.
+- **Move the carriage to the end of the thread.** The screen then shows the length, such as `Thread length 0.500 in? Press ON`. Back X out first if the work is in the way.
+- **Just confirm.** The thread then goes on to the Z end stop. The screen shows `Thread from Z 0 to stop? Or type length`.
+
+**The carriage has to be somewhere else when the question appears.** The controller compares where the carriage was then with where it is when you confirm. If it was already at the end of the thread, or comes back to exactly the same place, that counts as not moved. The thread then goes on to the end stop, and Z stops hard there. Check the screen before you confirm: if it still says `Thread from Z 0 to stop?`, type the length instead.
 
 ### Thread length and gutter
 
