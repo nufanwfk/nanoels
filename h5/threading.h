@@ -36,7 +36,8 @@ void setIsOnFromLoop(bool on);
 void beep();
 
 const double THREAD_SYNC = 0.108;              // Seconds to get onto the thread after the run-up.
-const double THREAD_SYNC_LEAST = 0.03;         // Enough most of the time, with a short lead-in.
+const double THREAD_SYNC_LEAST = 0.03;         // The same if all goes well. Worth trying with a short lead-in.
+const unsigned long THREAD_JOINED_US = 10000;  // On the thread for this long, not just crossing it.
 const double THREAD_TOLERANCE_DU = 127;        // 0.0005" either side of the thread to go in, twice that in the cut.
 const double THREAD_USABLE_ACCELERATION = 0.8; // Keep the rest for following the spindle.
 const int THREAD_START_TRIES = 5;              // For one cut, if Z isn't on the thread in time.
@@ -66,7 +67,8 @@ struct ThreadCut {
   bool committed;            // Z was on the thread at the last place to turn back.
   bool ended, xOut;
   bool slowed;
-  bool joined;               // Z has been on the thread in this run-up.
+  bool joined;               // Z has stayed on the thread, before the cut.
+  unsigned long joinedSince; // In micros(). 0 is not on it.
   unsigned long waitSince;   // For a steady speed, in micros(). 0 is not waiting.
   int tries;                 // Missed starts of this cut.
   bool tryAgain;
@@ -257,6 +259,11 @@ double threadClearTravel(double speed, double xDeep) {
 // To get up to speed and onto the thread, and then still be able to back X out before the work.
 double threadLeadIn(double feed, double xDeep, double sync) {
   return threadRampSteps(feed) + sync * feed + threadClearTravel(feed, xDeep) + 4;
+}
+
+// Enough for it every time. Z can be faster than the thread for a moment, to catch up.
+double threadFullLeadIn(double feed, double xDeep) {
+  return threadLeadIn(1.1 * feed, xDeep, THREAD_SYNC);
 }
 
 // To slow down at the acceleration setting.
@@ -528,6 +535,7 @@ bool launchThreadCut() {
   }
   d.launchFeed = feed;
   d.committed = d.ended = d.xOut = d.slowed = d.joined = false;
+  d.joinedSince = 0;
 
   // The angle depends on where the motor is, not on zero or the stops, so every pass
   // lands in the same groove. One hand mirrors the other. Starts are spaced from the
@@ -594,7 +602,7 @@ String threadShortage(const char* what, double have, double needs);
 void missedThreadStart(const char* note, long travel) {
   ThreadCut& d = threadCut;
   d.tryAgain = canClearThread(travel, 0) && ++d.tries < THREAD_START_TRIES;
-  double enough = threadLeadIn(d.launchFeed, threadXDeep(), THREAD_SYNC);
+  double enough = threadFullLeadIn(d.launchFeed, threadXDeep());
   if (!d.tryAgain && !d.byHand && d.cutStart < enough) {
     // Say what to change. A slower spindle needs less.
     static String text;
@@ -619,7 +627,11 @@ bool watchThreadCut() {
   // When the spindle turns back in the cut, Z is late while it takes up its backlash. That isn't a
   // lost thread: Z goes back and forth in step with the spindle. Before the cut it has to be on it.
   bool off = !d.byHand && !(threadWentBack && d.committed) && (!report.following || fabs(report.error) > 2 * threadTolerance());
-  if (report.following && fabs(report.error) <= threadTolerance()) d.joined = true;
+  if (!d.committed) {
+    if (!report.following || fabs(report.error) > threadTolerance()) d.joinedSince = 0;
+    else if (d.joinedSince == 0) d.joinedSince = max((unsigned long)1, (unsigned long)micros());
+    d.joined = d.joinedSince != 0 && micros() - d.joinedSince >= THREAD_JOINED_US;
+  }
   if (!d.ended) {
     if (travel >= d.cutEnd) {
       d.ended = d.xOut = true;
@@ -638,7 +650,7 @@ bool watchThreadCut() {
     } else if (!d.committed && (d.byHand ? travel >= d.cutStart : !canClearThread(travel, 0.01))) {
       // The last place where X can still be out before the work. A speed change may pass, so it
       // isn't decided sooner.
-      if (off || (!d.joined && !d.byHand)) {
+      if (!d.byHand && !d.joined) {
         missedThreadStart("Not on the thread in time", travel);
         return false;
       }
@@ -805,7 +817,7 @@ String threadGoText() {
   double feed = 1.1 * (rpm > 0 ? min(rpm, maxRpm) : maxRpm) * threadLead() / 60;
   bool hardStop = threadLength == 0;
   bool gutter = hardStop || (feed > z.speedStart && threadEndRoom() < threadRunOut(feed));
-  double enough = threadLeadIn(feed / 1.1, double(x.leftStop) - x.rightStop, THREAD_SYNC);
+  double enough = threadFullLeadIn(feed / 1.1, double(x.leftStop) - x.rightStop);
   bool leadIn = threadStartRoom() < enough; // It can take a few tries.
   // The line has room for one of them, so take turns.
   if (gutter && leadIn) gutter = threadGoTurn();
