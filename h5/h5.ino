@@ -7787,6 +7787,8 @@ bool gcodeMarkThreadOrigin(long spindleAtOrigin) {
 void taskGcode(void *param) {
   while (emergencyStop == ESTOP_NONE) {
     updateGcodeHold();
+    // The question before a start ends with OFF or another mode.
+    if ((mode != MODE_GCODE || setupIndex != 2) && gcodeNote.length() > 0) gcodeNote = gcodeAllowed = "";
     if (mode != MODE_GCODE) {
       gcodeInitialized = false;
     } else if (!gcodeInitialized) {
@@ -8215,7 +8217,6 @@ void buttonPlusMinusPress(bool plus) {
 
 void buttonOnOffPress(bool on) {
   resetMillis = millis();
-  if (!on || setupIndex != 2) gcodeNote = gcodeAllowed = "";
   bool missingZStops = needZStops() && (z.leftStop == LONG_MAX || z.rightStop == LONG_MIN);
   if (on && isPassMode() && (missingZStops || x.leftStop == LONG_MAX || x.rightStop == LONG_MIN)) {
     beep();
