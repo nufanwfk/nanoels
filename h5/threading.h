@@ -809,8 +809,8 @@ void modeThreading() {
       setIsOnFromLoop(false);
       if (!d.stopping) beepFlag = true;
       break;
-    case CUT_GO_BACK: // X is clear. The same cut again.
-      if (!threadMoved(&z, threadLaunchStop())) break;
+    case CUT_GO_BACK: // The same cut again. X may have been moved during CUT_ASK.
+      if (!threadMoved(&x, d.xClear) || !threadMoved(&z, threadLaunchStop())) break;
       d.step = d.ask ? CUT_ASK : CUT_LINE_UP;
       if (d.ask) beepFlag = true;
       break;
