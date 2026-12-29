@@ -52,7 +52,7 @@ const int THREAD_HAND_RPM = 30;                // Slower than this may be by han
 
 const unsigned long THREAD_HAND_WAIT_US = 1500000; // As slow as that for this long to be by hand.
 
-enum CutStep { CUT_CLEAR_X, CUT_GO_TO_START, CUT_LINE_UP, CUT_LAUNCH, CUT_FOLLOW, CUT_ABORT, CUT_GO_BACK, CUT_FINISH };
+enum CutStep { CUT_CLEAR_X, CUT_GO_TO_START, CUT_LINE_UP, CUT_LAUNCH, CUT_FOLLOW, CUT_ABORT, CUT_GO_BACK, CUT_ASK, CUT_FINISH };
 
 // Positions are in steps that don't change when an axis is zeroed, see fixedPos().
 struct ThreadCut {
@@ -80,6 +80,7 @@ struct ThreadCut {
   unsigned long waitSince;   // For a steady speed, in micros(). 0 is not waiting.
   int tries;                 // Missed starts of this cut.
   bool tryAgain;
+  bool ask;                  // Before the next try, wait for Start.
   bool stopping;             // Stop was pressed.
 };
 ThreadCut threadCut;
@@ -624,16 +625,24 @@ String threadRoundUp(double steps);
 // the lead-in is short. If X can be clear before the work, nothing is lost and it can start again.
 void missedThreadStart(const char* note, long travel) {
   ThreadCut& d = threadCut;
-  d.tryAgain = canClearThread(travel, 0) && ++d.tries < THREAD_START_TRIES;
-  double enough = threadFullLeadIn(d.launchFeed, threadXDeep());
-  if (!d.tryAgain && !d.byHand && d.cutStart < enough) {
-    // Suggest what to change. A slower spindle needs less.
-    static String text;
-    text = "Slower, or try lead-in " + threadRoundUp(enough);
-    threadNote = nullptr;
-    note = text.c_str();
+  d.tryAgain = canClearThread(travel, 0);
+  d.ask = d.tryAgain && ++d.tries >= THREAD_START_TRIES;
+  if (d.ask) {
+    // The status field fits 41 characters.
+    note = "Missed the start 5 times. Go to retry";
+    double enough = threadFullLeadIn(d.launchFeed, threadXDeep());
+    if (d.cutStart < enough) {
+      // Suggest what to change. A slower spindle needs less.
+      static String text;
+      text = "Lower RPM, lead-in " + threadRoundUp(enough) + ", or Go to retry";
+      threadNote = nullptr;
+      note = text.c_str();
+    }
+    opIndexAdvanceFlag = false; // Start pressed from now on is the answer.
+  } else if (d.tryAgain) {
+    note = "Missed the start, trying again";
   }
-  abortThreadCut(d.tryAgain ? "Missed the start, trying again" : note);
+  abortThreadCut(note);
 }
 
 // Whether Z gets to the stop sooner if it leaves the thread. It has to stop in between.
@@ -802,7 +811,16 @@ void modeThreading() {
       break;
     case CUT_GO_BACK: // X is clear. The same cut again.
       if (!threadMoved(&z, threadLaunchStop())) break;
-      d.step = CUT_LINE_UP;
+      d.step = d.ask ? CUT_ASK : CUT_LINE_UP;
+      if (d.ask) beepFlag = true;
+      break;
+    case CUT_ASK: // X is clear and Z at its stop, until Start or Stop is pressed.
+      if (!opIndexAdvanceFlag) break;
+      opIndexAdvanceFlag = d.ask = false;
+      d.tries = 0;
+      setThreadNote(nullptr);
+      if (!d.bothHands) readThreadStops(); // There may be more lead-in now.
+      d.step = CUT_GO_BACK;
       break;
     case CUT_FINISH: // Z is at a stop, away from the thread.
       if (!threadMoved(&x, d.xStart)) break;
@@ -872,6 +890,11 @@ String threadGoText() {
   if (gutter && leadIn) gutter = threadGoTurn();
   if (gutter && hardStop) return text + ". Hard stop at end";
   if (gutter) return text + ". " + threadShortage("Gutter", threadEndRoom(), threadRunOut(feed));
-  if (leadIn) return text + ". " + "Lead-in min " + threadRoundUp(threadLeastLeadIn(feed / 1.1, xDeep)) + ", best " + threadRoundUp(enough);
+  if (leadIn) {
+    text += ". Lead-in " + threadRoundUp(threadLeastLeadIn(feed / 1.1, xDeep)) + "+";
+    String best = ", best " + threadRoundUp(enough);
+    // The status field fits 41 characters, with "Go? " in front.
+    if (text.length() + best.length() <= 37) text += best;
+  }
   return text;
 }
