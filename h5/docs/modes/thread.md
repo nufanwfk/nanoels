@@ -38,7 +38,7 @@ Press the blue mode button <img src="../images/buttons/mode.png" alt="Mode" titl
 | Step | What to enter | Details |
 |---|---|---|
 | Passes | How many cuts it takes to reach full depth. The first one is the deepest, and each one after it takes less. More passes mean lighter cuts. Type a number or use <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-` | [Passes](#passes) |
-| Spring passes | Extra passes at the end that repeat the full depth without going deeper. The tool and the work bend away a little under load, and these cut what that left behind. Enter the number the same way, `0` for none | [Passes](#passes) |
+| Spring passes | Extra passes at the end that repeat the full depth without going deeper. The tool and the work bend away a little under load, and these cut what that left behind. Enter the number the same way, `0` for none. It suggests a default, which you can change with `Spring passes` in the Web UI's `Machine Config` | [Passes](#passes) |
 | External or internal, and starts | <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right` changes between external and internal. <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-` changes the number of starts | |
 | Cone ratio | How much the thread tapers. For a straight thread confirm `Cone ratio 0.00000?` without typing anything | [Tapered threads](#tapered-threads) |
 | Thread length | Type it (`1000` is 1.000 mm or 1.000 inch), or move the carriage to the end of the thread now. This decides what happens at the end of the thread. With a length, Z slows down in the gutter. If you confirm without one, the thread goes on to the end stop and Z stops hard there. Not asked for tapered threads | [Setting the length](#setting-the-length) |
@@ -194,7 +194,7 @@ The first passes are deeper than the last ones, because the cut gets wider as th
 
 These are depths of X, measured on the radius.
 
-Spring passes come after those and repeat the full depth, to cut what the tool and the work sprang away. `Spring passes` in the Web UI's `Machine Config` sets the suggested number.
+Spring passes come after those and repeat the full depth, to cut what the tool and the work sprang away. The default is `Spring passes` in the Web UI's `Machine Config`, `0` unless changed. TURN, FACE, THREAD and DIAMOND all use it.
 
 **Several starts.** A pass is then one cut for each start, all at the same depth, before X goes deeper.
 
