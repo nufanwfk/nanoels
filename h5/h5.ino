@@ -8983,9 +8983,10 @@ void processKeypadEvent() {
   if (isPress && isThreadCutRunning()) {
     bool axisOff = !inNumpad && (keyCode == B_X_ENA || keyCode == B_Z_ENA);
     if (axisOff) {
-      // Ends the job right there. X can't back out if it is the one that is off.
+      // Ends the job right there. No steps may be sent once the driver is off, so wait for that.
       setThreadNote("Stopped");
       setIsOnFromTask(false);
+      for (int i = 0; i < 50 && isOn; i++) DELAY(1);
     } else if (keyCode == B_X || keyCode == B_Z || keyCode == B_DIAMETER || keyCode == B_X_ENA ||
         keyCode == B_STOPL || keyCode == B_STOPR || keyCode == B_STOPU || keyCode == B_STOPD) {
       resetNumpad();
