@@ -519,7 +519,7 @@ The last step shows the highest spindle speed, and if something is short:
 
 - `Hard stop at end`: no length was set.
 - `Gutter 0.24, needs 0.59`: Z has to slow down faster than its acceleration setting. It still stops at the stop.
-- `Short lead-in 0.80, needs 0.95`: Z may not get onto the thread every time, so a cut can take a few tries. Slow the spindle down or move the start stop further away to avoid that.
+- `Lead-in 0.80, needs 0.95`: Z may not get onto the thread every time, so a cut can take a few tries. Slow the spindle down or move the start stop further away to avoid that.
 
 Both are in mm or inches, for the speed the spindle turns at. If both are short they take turns.
 
