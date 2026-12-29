@@ -8981,7 +8981,7 @@ void processKeypadEvent() {
   }
 
   if (isPress && isThreadCutRunning()) {
-    bool axisOff = !inNumpad && (keyCode == B_X_ENA || keyCode == B_Z_ENA);
+    bool axisOff = keyCode == B_Z_ENA || (keyCode == B_X_ENA && !inNumpad); // After a number that is the diameter.
     if (axisOff) {
       // Ends the job right there. No steps may be sent once the driver is off, so wait for that.
       setThreadNote("Stopped");
