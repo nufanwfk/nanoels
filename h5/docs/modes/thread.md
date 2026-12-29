@@ -42,6 +42,8 @@ The spindle should already be running at the speed for the cut. After you confir
 
 **To stop**, press Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc`. **Z keeps moving until X is out.** See [Stopping](#stopping).
 
+**Air cuts can't be skipped yet** when re-cutting an existing thread with one start, see [Skipping passes](#skipping-passes).
+
 New stops are used from the next cut on. Pitch and starts can't be changed while it runs.
 
 If the thread is too tight, see [Fitting a thread](#fitting-a-thread).
@@ -167,15 +169,31 @@ These are depths of X, measured on the radius.
 
 Spring passes come after those and repeat the full depth, to cut what the tool and the work sprang away. `Spring passes` in the Web UI's `Machine Config` sets the suggested number.
 
-**Several starts.** All of them are cut at one depth before X goes deeper. To skip the other starts at this depth, press Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter`. The current cut is finished first. Then X goes to the depth of the next pass, beginning with the first start. With one start, Go changes nothing during the cut.
+**Several starts.** All of them are cut at one depth before X goes deeper.
 
 **Infeed angle.** With `Thread infeed angle` in the Web UI's `Machine Config`, the leading edge of the tool does most of the cutting. Each pass then also moves the tool a little further along Z. The last pass is where it would be without the angle, so the size and position of the thread don't change. Use a little less than half the angle of the tool, such as 29 degrees for a 60 degree tool or 19 for 40 degrees. `0` feeds straight in. Don't change it in the middle of a thread.
+
+### Skipping passes
+
+Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter` during the operation works differently from TURN and FACE, where X goes to the depth of the next pass at once:
+
+| Thread | What Go does |
+|---|---|
+| Straight, one start | Nothing. All passes are cut |
+| Straight, several starts | Finishes the current cut and leaves out the other starts at this depth. Then X goes to the depth of the next pass, beginning with the first start |
+| Tapered | X goes to the depth of the next pass at once, in the middle of the cut |
+
+**Re-cutting an existing thread with one start.** The first passes can be air cuts. Until Go can skip them, the way around it is to move the X start stop closer to full depth, so that the first pass is deeper. That has side effects:
+
+- The depths of all passes change, because they are divided between the two X stops.
+- X backs out from the new stop, not from the surface of the work. If it no longer clears the old thread, the tool hits it on the way back. Move the stop in by less than `Safe retract distance`, or raise that setting as well.
+- Set both back for the next thread.
 
 ### Stopping
 
 **After pressing Stop, Z keeps moving until X is out.** Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc` during a cut backs X out first, with Z still on the thread. Then Z slows down, at the latest at its stop. This saves the thread and the tool.
 
-**To stop both axes at once**, press Stop again. That leaves X where it is, which can be in the work. The manual move buttons also stop both at once.
+**To stop both axes at once**, press Stop again. On the touch screen, wait at least a second before the second press: quicker presses are taken for a held button and don't count. That leaves X where it is, which can be in the work. The manual move buttons also stop both at once.
 
 Don't rely on either in an emergency. Keep a physical switch within reach that cuts the power to the motors.
 
