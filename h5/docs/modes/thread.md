@@ -62,13 +62,15 @@ A left-hand thread is the mirror image: it starts at the left and Z moves right.
 
 Every cut starts the same way, in the lead-in between the Z start stop and Z 0:
 
-1. **Line up.** With X clear, Z goes back to its start stop and takes up its backlash. X goes half way in: half way from where it is backed out to the depth of this pass.
+1. **Line up.** With X clear, Z goes back to its start stop and takes up its backlash. X goes in to at most half the depth of this pass.
 2. **Wait.** Z waits for a steady spindle speed, and then for the right spindle angle. This is point 1 in the diagram. The controller works out the angle for this start and for the speed that the spindle has now.
-3. **Z speeds up** (green). It jumps to its `Start speed` and speeds up from there to the speed of the thread. It sets off a little early, because the thread catches up with it while it speeds up. The two meet when Z is up to speed.
+3. **Z speeds up** (green). It starts moving and speeds up to the speed of the thread. It sets off a little early, because the thread catches up with it while it speeds up. The two meet when Z is up to speed.
 4. **Z/spindle sync** (yellow). Z now has the right speed, and should be on the thread. It can still be a little ahead or behind, for example if the spindle speed changed on the way. It corrects that by moving slightly faster or slower than the thread. The controller plans room for this, and Z is often on the thread sooner. If Z isn't on the thread by point 2, X backs out and the cut starts again, see [on-thread checks](#on-thread-checks).
 5. **X goes fully in**, from point 2, to the depth of this pass. It is there before Z 0.
 
-If the lead-in is too short for step 5, X goes to the depth of this pass before Z sets off. Steps 3 and 4 always have to fit, or it doesn't cut.
+Steps 3 and 4 always have to fit in the lead-in, or it doesn't cut.
+
+**If there is no room for step 5,** X goes to the depth of this pass before Z sets off, so that a shorter lead-in still works. The checks are the same: if Z won't be on the thread in time, X backs out before it reaches the work, and the cut starts again. With X already at depth it has further to go, so the controller has to decide earlier. For coarse threads or many starts the lead-in can be too short even for that. A missed start can then mark the edge of the work, and the operation ends instead of trying again. The last step of the setup warns about this with a message such as `Lead-in 0.80, needs 0.95`.
 
 ![With enough lead-in X goes in on the way. With a short lead-in X is at depth before Z sets off](../images/thread-start.png)
 
@@ -147,7 +149,7 @@ Z never goes past its stops. If there is too little room at either end:
 | What is short | What happens |
 |---|---|
 | Gutter | It still cuts. Z slows down harder, or stops hard, as above |
-| Lead-in, a little | X goes fully in before Z sets off. If Z then misses the thread, X may not get out before the work. In that case the operation ends instead of trying again |
+| Lead-in, a little | It still cuts. X goes to depth before Z sets off, see [lead-in](#lead-in) |
 | Lead-in, for this spindle speed | It doesn't cut. It shows `Slow the spindle down` and waits |
 | Lead-in, for any speed | Setup refuses with `Not enough room before the thread` |
 
@@ -248,7 +250,7 @@ Setting the X stops:
 | `Not enough room before the thread` | Move the start stop further from Z 0 |
 | `Hard stop at end` | No length was set |
 | `Gutter 0.24, needs 0.59` | Z has to slow down faster than its acceleration setting |
-| `Lead-in 0.80, needs 0.95` | Z gets onto the thread, but after a missed start X can't back out before the work |
+| `Lead-in 0.80, needs 0.95` | There is room for Z to get onto the thread. But if it misses, X can't back out before the work, so the tool can mark the edge |
 | `Waiting for spindle` | The spindle isn't turning forward yet |
 | `Waiting for a steady speed` | Point 1 in the diagram |
 | `Slow the spindle down` | Too fast for the lead-in, or for Z |
