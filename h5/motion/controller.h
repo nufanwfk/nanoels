@@ -31,7 +31,8 @@ struct MotionAxis:MotionState {
  Move move{};
  Spec spec{};
  Axis axis{};
- MotionAxis* other=nullptr;
+ MotionAxis* all=nullptr;   // the axes, in the order of their numbers
+ MotionAxis* other=nullptr; // the one that this move follows
  // Where the tool is, for an axis that follows this one. `steps` of this move, a fraction of the
  // next one, and how fast it goes.
  struct Lead{int64_t time=0;double steps=0;float rate=0,accel=0;} lead;
@@ -60,7 +61,7 @@ struct MotionAxis:MotionState {
    if((state!=State::Idle&&state!=State::Complete)||begun||!m.valid())return false;
    static_cast<MotionState&>(*this)=MotionState{};
    const unsigned index=axis.i;
-   move=m;pace=m.startRate;lead=Lead{};
+   move=m;pace=m.startRate;lead=Lead{};other=all+m.lead;
    if(move.endDeceleration<move.deceleration)move.endDeceleration=move.deceleration;
    runRate=m.startRate>minRunRate?m.startRate:minRunRate;runPeriod=period(runRate,clockHz);
    if(runPeriod<lowTicks+gapTicks||runPeriod>horizonUs*(clockHz/1000000))return fail("START_RATE");
@@ -322,7 +323,7 @@ struct MotionAxis:MotionState {
    }
    const uint32_t rate=next.startRate>minRunRate?next.startRate:minRunRate,slowest=period(rate,clockHz);
    if(slowest<lowTicks+gapTicks||slowest>horizonUs*(clockHz/1000000))return false;
-   move=next;move.endDeceleration=hard;
+   move=next;move.endDeceleration=hard;other=all+next.lead;
    runRate=rate;runPeriod=slowest;ending=false;aheadSince=0;
    const unsigned index=axis.i;
    spec.target[index]=next.motor.target;spec.maxRate[index]=highestRate(next);spec.startRate[index]=rate;
@@ -358,7 +359,7 @@ struct MotionAxis:MotionState {
  }
 };
 
-// Runs both axes from one 100 us wake: count, check permission, renew, then
+// Runs all axes from one 100 us wake: count, check permission, renew, then
 // adjust speed. An axis can take a new move while the other one runs. Nothing
 // here depends on the mode or takes an H5 lock.
 struct MotionService {
@@ -369,7 +370,7 @@ struct MotionService {
    bool draining=false,done=false,settled=false;
    const char* fault=nullptr;
  };
- Channel channels[2]{};
+ Channel channels[axisCount]{};
  SpindleTracker& spindle;
  int64_t lastFitUs=0;
  bool stopping=false;
@@ -377,13 +378,15 @@ struct MotionService {
  MotionService(SpindleTracker& s,const std::atomic<bool>& e):spindle(s),edges(e){}
  IRAM_ATTR bool followsSpindle(unsigned index)const{return channels[index].motion&&channels[index].motion->followsSpindle();}
  IRAM_ATTR bool bind(unsigned index,MotionAxis& m,CommandSlot& slot){
-   if(index>=2||channels[index].motion||stopping||slot.state.load(std::memory_order_acquire)!=CommandSlot::Owned||
+   if(index>=axisCount||channels[index].motion||stopping||slot.state.load(std::memory_order_acquire)!=CommandSlot::Owned||
       m.axis.i!=index||m.state!=MotionAxis::State::Waiting)return false;
    channels[index].motion=&m;channels[index].slot=&slot;return true;
  }
  // Forget a finished move so the axis can be bound again.
  IRAM_ATTR void clear(unsigned index){channels[index]=Channel{};}
- IRAM_ATTR bool idle()const{return !channels[0].motion&&!channels[1].motion;}
+ IRAM_ATTR bool idle()const{for(const auto& c:channels)if(c.motion)return false;return true;}
+ // Bad readings of the spindle only matter to a move that follows it.
+ IRAM_ATTR bool anyFollowsSpindle()const{for(unsigned i=0;i<axisCount;++i)if(followsSpindle(i))return true;return false;}
  IRAM_ATTR bool active(const Channel& c)const{return c.motion&&!c.done;}
  void cancelAll(const char* reason,bool fault){
    stopping=true;
@@ -446,11 +449,17 @@ struct MotionService {
    if(!spindle.observe(esp_timer_get_time(),edges.load(std::memory_order_acquire),fast&&!stopping)&&follow&&!stopping)
      cancelAll(spindle.fault?spindle.fault:"SPINDLE",true);
    if(!stopping){
-     unsigned first=0;const int64_t now=esp_timer_get_time();
-     if(active(channels[1])&&(!active(channels[0])||
-       channels[1].motion->refillLead(now)<channels[0].motion->refillLead(now)))first=1;
-     for(unsigned n=0;n<2;++n){
-       auto& c=channels[(first+n)&1U];if(!active(c))continue;
+     // The one that needs its steps first goes first.
+     const int64_t now=esp_timer_get_time();
+     unsigned order[axisCount],count=0;int64_t leads[axisCount];
+     for(unsigned i=0;i<axisCount;++i)if(active(channels[i])){
+       const int64_t lead=channels[i].motion->refillLead(now);
+       unsigned at=count++;
+       for(;at>0&&leads[at-1]>lead;--at){leads[at]=leads[at-1];order[at]=order[at-1];}
+       leads[at]=lead;order[at]=i;
+     }
+     for(unsigned n=0;n<count;++n){
+       auto& c=channels[order[n]];
        if(!permitted(c)){cancelAll("HEARTBEAT",true);break;}
        if(c.slot->revision.load(std::memory_order_acquire)==CommandSlot::Sent){
          const Move& next=c.slot->revised;

@@ -95,6 +95,7 @@ struct Move {
  // What it follows. The steps of the other axis, or the position from loop(), take the place of the
  // encoder counts.
  enum Source:uint8_t{Spindle,OtherAxis,Guide} source=Spindle;
+ uint8_t lead=0; // Which axis that is.
  // Where the tool of this axis is at the start, in steps that only the hardware made, since power on. The
  // other axis goes by that, so a new zero makes no difference to it.
  int32_t toolStart=0;

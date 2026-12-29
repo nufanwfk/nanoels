@@ -11,8 +11,8 @@
 // The speed changes with the accelerations of the axes. Where the direction changes, no axis
 // changes its speed by more than its start speed, which it can do at once.
 //
-// This version works out where the path is by now, and the hardware moves Z and X along with that, see
-// axisGuide(). Y still gets its steps from moveAxis().
+// This version works out where the path is by now, and the hardware moves the axes along with that, see
+// axisGuide().
 #pragma once
 #include <atomic>
 
@@ -34,7 +34,6 @@ void pathHold(bool hold);
 
 // ---------------------------------------------------------------- hardware version
 
-bool stepToContinuous(Axis* a, long newPos);
 bool stepToFinal(Axis* a, long newPos);
 
 const int PATH_SIZE = 64;
@@ -122,7 +121,7 @@ float pathCornerSpeed(const PathPiece& a, const PathPiece& b) {
     const Axis* axis = pathAxis(i);
     int direction = b.part[i] > 0 ? 1 : b.part[i] < 0 ? -1 : 0;
     if (axis->backlashSteps > 0 && direction != 0 && direction != path.direction[i]) return 0;
-    if (axisOwnerIndex(axis) >= 0 && direction != 0 && direction != path.direction[i]) speed = min(speed, PATH_TURN_SPEED / max(fabsf(a.part[i]), fabsf(b.part[i])));
+    if (direction != 0 && direction != path.direction[i]) speed = min(speed, PATH_TURN_SPEED / max(fabsf(a.part[i]), fabsf(b.part[i])));
     float change = fabsf(b.part[i] - a.part[i]);
     if (change < 1e-9f) continue;
     speed = min(speed, axis->speedStart / change);
@@ -261,15 +260,7 @@ void pathGuide(int i, const PathPiece& p) {
   axisGuide(a, path.runEnd[i], p.start.pos[i] + double(p.part[i]) * path.at, p.part[i] * path.speed * path.pace, p.part[i] * path.acceleration * path.pace);
 }
 
-// The path has the limits of speed and acceleration. With its own ramp, moveAxis() would fall
-// behind after a corner. So set its speed, with a little more to catch up.
-void pathStep(Axis* a, long pos, float part) {
-  a->speedMax = LONG_MAX;
-  a->speed = 1.25f * fabsf(part) * path.speed + a->speedStart;
-  stepToContinuous(a, pos);
-}
-
-// Called by loop() before moveAxis().
+// Called by loop() before serviceAxisMotion().
 void servicePath() {
   if (!isOn) {
     if (pathBusy() || path.started) cancelPath();
@@ -330,13 +321,8 @@ void servicePath() {
       path.at = p->length;
       path.acceleration = 0;
       for (int i = 0; i < PATH_AXES; i++) {
-        if (axisOwnerIndex(pathAxis(i)) >= 0) {
-          // It only gets here at its start speed, so it can stop at once.
-          if (path.runWay[i] != 0) axisGuide(pathAxis(i), path.runEnd[i], p->end.pos[i], 0, 0);
-          continue;
-        }
-        if (p->part[i] == 0) continue;
-        pathStep(pathAxis(i), p->end.pos[i] - pathAxis(i)->originPos, p->part[i]);
+        // It only gets here at its start speed, so it can stop at once.
+        if (path.runWay[i] != 0) axisGuide(pathAxis(i), path.runEnd[i], p->end.pos[i], 0, 0);
       }
       if (!pathArrived(p->end)) return;
       for (int i = 0; i < PATH_AXES; i++) pathAxis(i)->speedMax = pathAxis(i)->speedManualMove;
@@ -350,16 +336,5 @@ void servicePath() {
     p = &path.pieces[tail % PATH_SIZE];
     findPathRuns(tail);
   }
-  for (int i = 0; i < PATH_AXES; i++) {
-    if (axisOwnerIndex(pathAxis(i)) >= 0) {
-      pathGuide(i, *p);
-      continue;
-    }
-    if (p->part[i] == 0 && p->start.pos[i] - pathAxis(i)->originPos == pathAxis(i)->pos) continue;
-    Axis* axis = pathAxis(i);
-    long target = p->start.pos[i] + lroundf(p->part[i] * path.at) - axis->originPos;
-    // The first step was made while it took up the backlash. Never go back for it.
-    if ((target - axis->pos) * p->part[i] < 0) continue;
-    pathStep(axis, target, p->part[i]);
-  }
+  for (int i = 0; i < PATH_AXES; i++) pathGuide(i, *p);
 }

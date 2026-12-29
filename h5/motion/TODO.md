@@ -18,14 +18,15 @@ A box is checked when nothing in it uses `stepTo()`, `stepToContinuous()`, `step
 - [ ] ELLIPSE: built, passed on the bench boards. Each axis follows the spindle along a straight line that
       is replaced when it is half a step off the curve, `axisFollowCurve()`
 - [ ] ASYNC: built, passed on the bench boards. It has a ramp now, and ends at the manual speed
-- [ ] Y mode, steps from a timer
+- [ ] Y mode: built, not on the bench boards yet. The same `modeAsync()` as ASYNC. Its speed goes by the motor
+      steps and screw of Z, as in the original
 - [ ] Joystick mode: its feed is built, passed on the bench boards with the directions from a script.
       An axis that changes direction slows down first; the original stops it dead
 - [ ] G-code. All of it in the `gcode` branch, G32 too, only uses `path_motion.h` and `axis_motion.h`, so with
       both merged it runs on the hardware: built, passed on the bench boards. In this branch alone it is
       still the old G-code, which steps the old way. Merge `gcode` before the old stepping is removed
-- [ ] Jogging with the arrows, handwheels, and distances typed on the keypad, for Z and X: built, passed on
-      the bench boards, also with GEAR on. They end where the original ends. When a button is released
+- [ ] Jogging with the arrows, handwheels, and distances typed on the keypad: built, passed on
+      the bench boards for Z and X, also with GEAR on. Y not yet. They end where the original ends. When a button is released
       it slows down over what is left, so harder than the acceleration setting if that is short; the
       original stops dead there. The joystick outside of its mode uses the same code, but hasn't been run,
       and neither has jogging in CONE and ASYNC
@@ -56,9 +57,8 @@ without this branch and with the hardware when both are merged. Keep it that way
       out. Asked in every loop. `axis-motion` has the same ones for the old stepping
 - [x] `path_motion.h`, for G-code. `loop()` works out where the path is, and `axisGuide()` makes Z and X go along.
       Passed on the bench boards. At a sharp corner they are up to some 0.01 mm off the path
-- [ ] The Y axis. Only Z and X have an owner in `axisOwnerIndex()`. Each axis also needs one of
-      the four pulse counters to count its real steps. The spindle, Z, X and the Z handwheel use
-      all four
+- [x] The Y axis. Each axis needs one of the four pulse counters to count its real steps, and the spindle
+      has the fourth, so all handwheels are counted in software
 
 How the axes move is decided in `axis-motion`. This branch only makes the steps for it.
 

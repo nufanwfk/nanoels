@@ -5946,12 +5946,8 @@ void taskWiFi(void *param) {
 }
 
 void setAsyncTimerEnable(bool value) {
-  // Only for Y. In ASYNC mode the hardware makes the steps.
-  if (value && mode == MODE_Y) {
-    timerStart(async_timer);
-  } else {
-    timerStop(async_timer);
-  }
+  // The hardware makes the steps, see modeAsync().
+  timerStop(async_timer);
 }
 
 void setEmergencyStop(int kind) {
@@ -6054,6 +6050,7 @@ void setIsOnFromLoop(bool on) {
     // Stop the steps before the motors are disabled.
     cancelAxisMotion(&z);
     cancelAxisMotion(&x);
+    cancelAxisMotion(&y);
   }
   stepperEnable(&z, on);
   stepperEnable(&x, on);
@@ -7342,7 +7339,7 @@ long spindleFromPos(Axis* a, long p) {
 
 bool stepTo(Axis* a, long newPos, bool continuous) {
   // Jogs, handwheels, the joystick and typed distances come from other tasks. The hardware makes those.
-  bool request = axisOwnerIndex(a) >= 0 && xTaskGetCurrentTaskHandle() != loopTask && (a->movingManually || (!isOn && !continuous));
+  bool request = xTaskGetCurrentTaskHandle() != loopTask && (a->movingManually || (!isOn && !continuous));
   if (!request && isAxisOwned(a)) return false;
   if (xSemaphoreTake(a->mutex, 10) == pdTRUE) {
     a->continuous = continuous;
@@ -7400,7 +7397,7 @@ bool stepToContinuous(Axis* a, long newPos) {
 
 bool stepToFinal(Axis* a, long newPos) {
   // Moves of a mode, which runs in loop(), are made by the hardware.
-  if (xTaskGetCurrentTaskHandle() == loopTask && axisOwnerIndex(a) >= 0) return axisMoveTo(a, newPos, max(1L, a->speedMax));
+  if (xTaskGetCurrentTaskHandle() == loopTask) return axisMoveTo(a, newPos, max(1L, a->speedMax));
   return stepTo(a, newPos, false);
 }
 
@@ -7427,14 +7424,7 @@ unsigned int getTimerLimit() {
 }
 
 void updateAsyncTimerSettings() {
-  if (mode != MODE_Y) return;
-  // dupr and therefore direction can change while we're in async mode.
-  setDir(getAsyncAxis(), dupr > 0);
-
-  // dupr can change while we're in async mode, keep updating timer frequency.
-  timerAlarm(async_timer, getTimerLimit(), true, 0);
-  // without this timer stops working if already above new limit
-  timerWrite(async_timer, 0);
+  // modeAsync() takes the new speed and direction in its next loop.
 }
 
 bool gearboxMoveButtonPressed(Axis* a, int sign) {
@@ -9316,9 +9306,9 @@ void modeJoystick() {
   stepWithPitch(&x, xPitch);
 }
 
-// Z moves at the speed of the pitch in each second, without the spindle.
-void modeAsync() {
-  axisRun(&z, z.rightStop, z.leftStop, lround(double(dupr) * z.motorSteps / z.screwPitch));
+// Moves at the speed of the pitch in each second, without the spindle. As before, Y makes as many steps as Z would.
+void modeAsync(Axis* a) {
+  axisRun(a, a->rightStop, a->leftStop, lround(double(dupr) * z.motorSteps / z.screwPitch));
 }
 
 long auxSafeDistance, startOffset;
@@ -9899,7 +9889,7 @@ void setup() {
   savedAuxForward = auxForward = pref.getBool(PREF_AUX_FORWARD, true);
   pref.end();
 
-  axisMotionReady = motion::startWorker(Z_STEP, X_STEP, STEP_PULSE_WIDTH, STEP_PULSE_GAP);
+  axisMotionReady = motion::startWorker(Z_STEP, X_STEP, ACTIVE_Y ? Y_STEP : -1, STEP_PULSE_WIDTH, STEP_PULSE_GAP);
   if (!z.needsRest && !z.disabled) digitalWrite(z.ena, z.invertEnable ? LOW : HIGH);
   if (!x.needsRest && !x.disabled) digitalWrite(x.ena, x.invertEnable ? LOW : HIGH);
   if (y.active && !y.needsRest && !y.disabled) digitalWrite(y.ena, y.invertEnable ? LOW : HIGH);
@@ -9963,7 +9953,9 @@ void loop() {
   } else if (mode == MODE_XGEAR) {
     modeGearbox(&x);
   } else if (mode == MODE_ASYNC) {
-    modeAsync();
+    modeAsync(&z);
+  } else if (mode == MODE_Y) {
+    modeAsync(&y);
   } else if (mode == MODE_JOYSTICK) {
     modeJoystick();
   } else if (mode == MODE_TURN) {
@@ -9984,8 +9976,8 @@ void loop() {
   servicePath();
   serviceAxisMotion(&z);
   serviceAxisMotion(&x);
+  if (ACTIVE_Y) serviceAxisMotion(&y);
   if (!isAxisOwned(&z)) moveAxis(&z);
   if (!isAxisOwned(&x)) moveAxis(&x);
-  if (ACTIVE_Y) moveAxis(&y);
   xSemaphoreGive(motionMutex);
 }
