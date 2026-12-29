@@ -20,7 +20,6 @@ Pictures such as <img src="../images/buttons/go.png" alt="Go" title="Go" height=
 2. **Set Z 0.** Move the tool to the start of the thread. Press the Z position <img src="../images/buttons/z-position.png" alt="Z position" title="Z position" height="22" align="top"> / ⌨️`Z` to set the Z value at this point to 0. On the screen, press the number, not the blue Z, which turns the axis off.
 3. **Set the Z stops.** One goes before Z 0, with room for Z to get up to speed: the [lead-in](#lead-in). The other goes at the end of the thread or past it. Room past the thread, the [gutter](#thread-length-and-gutter), lets Z slow down gently. It can be short, and then Z slows down harder, or 0, and then Z stops hard at the stop. Z never goes past its stops.
 4. **Set the X stops.** One goes at the surface of the work, the other at full depth. Between cuts X [backs out a little further](#x-stops-and-retract) than the surface.
-5. **Optional: decide where the thread ends**, if that is before the Z end stop. You set it in the questions below, by typing the length or by moving the carriage to the end of the thread. **Wait for the question before you move there**, see [setting the length](#setting-the-length).
 
 A [tapered thread](#tapered-threads) needs different stops.
 
