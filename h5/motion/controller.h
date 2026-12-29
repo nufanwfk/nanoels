@@ -71,7 +71,7 @@ struct MotionAxis:MotionState {
    if(axis.total==axis.target()&&(!withdrawn||slowing)&&state!=State::Withdrawing){
      // The last step must be at a speed the axis can stop from, give or take 3 steps.
      const float last=state==State::Single?pace:float(clockHz)/float(axis.p),start=float(move.startRate);
-     if(!slowing&&!deadStop()&&last>1.1f*start+20.f&&last*last>start*start+6.f*float(move.endDeceleration))return fail("END_SPEED");
+     if(!slowing&&!deadStop()&&!move.abruptEnd&&last>1.1f*start+20.f&&last*last>start*start+6.f*float(move.endDeceleration))return fail("END_SPEED");
      state=State::Complete;
    }else if(state==State::Withdrawing){state=State::Complete;}
    else if(state==State::Single){state=State::Waiting;}
@@ -224,10 +224,35 @@ struct MotionAxis:MotionState {
    if(!axis.shorten())return fail(axis.reason);
    state=State::Draining;return true;
  }
+ // Go on as another move in the same direction, from the same starting point, without a stop.
+ // Only the steps that haven't been granted change. False if it is too late for that.
+ IRAM_ATTR bool revise(const Move& next){
+   if(!begun||slowing||withdrawn||next.follow!=move.follow||(next.follow&&(!next.resume||!launched))||
+      next.motor.direction!=move.motor.direction||
+      (state!=State::Running&&state!=State::Waiting&&state!=State::Single&&state!=State::Draining))return false;
+   const uint32_t end=axis.lookaheadEnd();
+   if(next.motor.target<=end)return false;
+   const float speed=axis.running?float(clockHz)/float(axis.p):pace,start=float(next.startRate);
+   const uint32_t hard=next.endDeceleration<next.deceleration?next.deceleration:next.endDeceleration;
+   if(hard!=Move::deadStop&&speed>start){
+     const float room=float(next.motor.target-axis.total)-speed*float(controlUs+horizonUs)*1.e-6f-3.f;
+     if(!(room>0)||speed*speed>start*start+2.f*reserveFactor*float(hard)*room)return false;
+   }
+   const uint32_t rate=next.startRate>minRunRate?next.startRate:minRunRate,slowest=period(rate,clockHz);
+   if(slowest<lowTicks+gapTicks||slowest>horizonUs*(clockHz/1000000))return false;
+   move=next;move.endDeceleration=hard;
+   runRate=rate;runPeriod=slowest;ending=false;aheadSince=0;
+   const unsigned index=axis.i;
+   spec.target[index]=next.motor.target;spec.maxRate[index]=next.maxRate>rate?next.maxRate:rate;spec.startRate[index]=rate;
+   spec.accel[index]=next.acceleration;spec.decel[index]=next.deceleration;
+   if(next.follow)launchCount=next.lineCount;
+   lastControlUs=0; // look at once
+   return true;
+ }
  // Planner's controlled stop: slow at the axis limit, never past `boundary`.
  IRAM_ATTR bool slowWithin(uint32_t boundary){
    if(slowing)return true;
-   if(!boundary||boundary>=move.motor.target||axis.lookaheadEnd()>boundary)return fail("STOP_BOUNDARY");
+   if(!boundary||boundary>move.motor.target||axis.lookaheadEnd()>boundary)return fail("STOP_BOUNDARY");
    if(state!=State::Running&&(!axis.starts||runRate==move.startRate))return withdraw();
    slowing=withdrawn=true;spec.target[axis.i]=boundary;return true;
  }
@@ -344,6 +369,11 @@ struct MotionService {
      for(unsigned n=0;n<2;++n){
        auto& c=channels[(first+n)&1U];if(!active(c))continue;
        if(!permitted(c)){cancelAll("HEARTBEAT",true);break;}
+       if(c.slot->revision.load(std::memory_order_acquire)==CommandSlot::Sent){
+         const bool taken=c.motion->revise(c.slot->revised);
+         if(taken)c.slot->command=c.slot->revised;
+         c.slot->revision.store(taken?CommandSlot::Taken:CommandSlot::Refused,std::memory_order_release);
+       }
        const uint32_t boundary=c.slot->brakeBoundary.load(std::memory_order_acquire);
        if(boundary&&!c.motion->slowWithin(boundary)){cancelAll(c.motion->failure,true);break;}
        if(!c.motion->renew(wakeAt)){cancelAll(c.motion->failure,true);break;}

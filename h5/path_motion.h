@@ -34,7 +34,7 @@ void pathHold(bool hold);
 // ---------------------------------------------------------------- stock version
 
 bool stepToContinuous(Axis* a, long newPos);
-bool stepToFinal(Axis* a, long newPos);
+bool stepTo(Axis* a, long newPos, bool continuous);
 
 const int PATH_SIZE = 64;
 const float PATH_ACCELERATION = 0.5;        // Part of the acceleration for changing the speed.
@@ -206,7 +206,7 @@ bool pathTakeUp(const PathPiece& p) {
     if (axis->pos == first && axis->pendingPos == 0) continue;
     if (!path.takingUp && (forward ? axis->motorPos >= axis->pos : axis->motorPos <= axis->pos - axis->backlashSteps)) continue;
     axis->speedMax = axis->speedManualMove;
-    stepToFinal(axis, first);
+    stepTo(axis, first, false); // The path itself isn't made by the hardware yet.
     done = false;
   }
   path.takingUp = !done;

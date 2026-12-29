@@ -579,7 +579,7 @@ Async mode respects limits if they are set.
 
 ### Hardware-timed motion
 
-Modes that use `axis_motion.h` get their steps from the RMT hardware of the ESP32-S3 instead of the main loop. All other modes are unchanged. A move can follow the spindle at any speed, forwards.
+Modes that use `axis_motion.h` get their steps from the RMT hardware of the ESP32-S3 instead of the main loop. `TURN`, `FACE`, `CUT`, `SLOT`, both gear modes, straight threads and manual moves of Z and X do too. Everything else still steps from the main loop: X in a tapered thread, cones, ellipses, `ASYNC`, the joystick mode, G-code and the Y axis. The modes work as before, but moves between cuts are quicker, as they now reach the manual speed. A move can follow the spindle at any speed, both ways. A new pitch, feed or stop takes effect while the axis moves, without a stop.
 
 Steps are handed out for 0.75 ms at a time, or one by one below 1400 steps/s, so the axes stop if the main loop, the motion task or the encoder stops. Settings, G-code and firmware are only written between moves.
 

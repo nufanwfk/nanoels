@@ -98,6 +98,8 @@ struct Move {
  // its speed up to the last step.
  static constexpr uint32_t deadStop=UINT32_MAX;
  uint32_t endDeceleration=0;
+ // A jog has to end where it was asked to, even if that came too late to slow down fully.
+ bool abruptEnd=false;
  bool valid()const{
    if(!motor.valid||!motor.target||!motor.snapshotValid()||!startRate||startRate>maxRate||
       !acceleration||!deceleration)return false;

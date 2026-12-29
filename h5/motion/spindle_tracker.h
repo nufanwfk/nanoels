@@ -151,6 +151,8 @@ struct SpindleTracker {
  // follows at more than the speed it can stop from at once, so readings must be in order.
  IRAM_ATTR bool observe(int64_t now,bool edges,bool fast){
    if(fault)return false;
+   // No edge since the start: it stands still. Read where, instead of waiting for one.
+   if(!have&&now-cleanSince>20000)reading=true;
    if(!edges){CaptureEvent e;while(source.pop(e)){}timed=false;reading=true;}
    const int64_t before=esp_timer_get_time();
    int32_t actual=0;
