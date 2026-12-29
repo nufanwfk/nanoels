@@ -8977,7 +8977,7 @@ void processKeypadEvent() {
       // Ends the job right there. No steps may be sent once the driver is off, so wait for that.
       setThreadNote("Stopped");
       setIsOnFromTask(false);
-      for (int i = 0; i < 50 && isOn; i++) DELAY(1);
+      for (int i = 0; i < 200 && nextIsOnFlag; i++) DELAY(1);
     } else if (keyCode == B_X || keyCode == B_Z || keyCode == B_DIAMETER || keyCode == B_X_ENA ||
         keyCode == B_STOPL || keyCode == B_STOPR || keyCode == B_STOPU || keyCode == B_STOPD) {
       resetNumpad();
