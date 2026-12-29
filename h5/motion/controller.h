@@ -44,6 +44,11 @@ struct MotionAxis:MotionState {
    // No renewal or restart after a fault. A grant already made is finite.
    state=State::Fault;return false;
  }
+ // What the executor accepts. The slowest continuous speed too, even if its period was rounded down.
+ IRAM_ATTR uint32_t highestRate(const Move& m)const{
+   const uint32_t slowest=runRate+runRate/200+1;
+   return m.maxRate>slowest?m.maxRate:slowest;
+ }
  // The hardware is attached. Take a new move once the last one is finished.
  IRAM_ATTR bool begin(const Move& m){
    if((state!=State::Idle&&state!=State::Complete)||begun||!m.valid())return false;
@@ -54,7 +59,7 @@ struct MotionAxis:MotionState {
    runRate=m.startRate>minRunRate?m.startRate:minRunRate;runPeriod=period(runRate,clockHz);
    if(runPeriod<lowTicks+gapTicks||runPeriod>horizonUs*(clockHz/1000000))return fail("START_RATE");
    spec=Spec{horizonUs,clockHz,lowTicks,{},{},{},{},{}};
-   spec.target[index]=m.motor.target;spec.maxRate[index]=m.maxRate>runRate?m.maxRate:runRate;spec.startRate[index]=runRate;
+   spec.target[index]=m.motor.target;spec.maxRate[index]=highestRate(m);spec.startRate[index]=runRate;
    spec.accel[index]=m.acceleration;spec.decel[index]=m.deceleration;
    if(!axis.rearm(spec))return fail(axis.reason);
    begun=true;state=State::Waiting;return true;
@@ -291,7 +296,7 @@ struct MotionAxis:MotionState {
    move=next;move.endDeceleration=hard;
    runRate=rate;runPeriod=slowest;ending=false;aheadSince=0;
    const unsigned index=axis.i;
-   spec.target[index]=next.motor.target;spec.maxRate[index]=next.maxRate>rate?next.maxRate:rate;spec.startRate[index]=rate;
+   spec.target[index]=next.motor.target;spec.maxRate[index]=highestRate(next);spec.startRate[index]=rate;
    spec.accel[index]=next.acceleration;spec.decel[index]=next.deceleration;
    if(next.follow)launchCount=next.lineCount;
    lastControlUs=0; // look at once
