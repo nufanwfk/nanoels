@@ -40,8 +40,7 @@ Press the blue mode button <img src="../images/buttons/mode.png" alt="Mode" titl
 
 The spindle should already be running at the speed for the cut. After you confirm `Go?`, X and Z move to their starting positions right away, and the cutting is automatic. When it is done, the tool is back at the start stops.
 
-- **To skip the other starts at this depth**, press Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter`. The current cut is finished first. Then X goes to the depth of the next pass, beginning with the first start. With only one start this changes nothing. For tapered threads it is [different](#tapered-threads).
-- **To stop**, press Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc`. **Z keeps moving until X is out.** See [Stopping](#stopping).
+**To stop**, press Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc`. **Z keeps moving until X is out.** See [Stopping](#stopping).
 
 New stops are used from the next cut on. Pitch and starts can't be changed while it runs.
 
@@ -168,7 +167,7 @@ These are depths of X, measured on the radius.
 
 Spring passes come after those and repeat the full depth, to cut what the tool and the work sprang away. `Spring passes` in the Web UI's `Machine Config` sets the suggested number.
 
-With several starts, all of them are cut at one depth before X goes deeper.
+**Several starts.** All of them are cut at one depth before X goes deeper. To skip the other starts at this depth, press Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter`. The current cut is finished first. Then X goes to the depth of the next pass, beginning with the first start. With one start, Go changes nothing during the cut.
 
 **Infeed angle.** With `Thread infeed angle` in the Web UI's `Machine Config`, the leading edge of the tool does most of the cutting. Each pass then also moves the tool a little further along Z. The last pass is where it would be without the angle, so the size and position of the thread don't change. Use a little less than half the angle of the tool, such as 29 degrees for a 60 degree tool or 19 for 40 degrees. `0` feeds straight in. Don't change it in the middle of a thread.
 
