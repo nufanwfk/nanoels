@@ -20,8 +20,8 @@ struct H5Ledger {
  bool claimed=false;
 
  bool claimLocked(::Axis& axis,const SignedMove& command){
-   if(claimed||!command.valid||axis.pendingPos!=0||!axis.active||axis.disabled||
-      axis.movingManually||!sameCoordinates(axis,command.initial.pos)||
+   if(claimed||!command.valid||axis.pendingPos!=0||!axis.active||
+      !sameCoordinates(axis,command.initial.pos)||
       axis.backlashSteps<0||uint32_t(axis.backlashSteps)!=command.initial.backlash)
      return false;
    move=command;accounted=0;claimed=true;
@@ -30,9 +30,11 @@ struct H5Ledger {
    axis.continuous=false;return true;
  }
  bool matchesLocked(const ::Axis& axis)const{
+   // pendingPos only shows what is left. Setting it to 0, as stock does to drop a move, isn't a lost
+   // position. The one who does it also has to cancel the move.
    Position previous{};int32_t previousPending=0;
    return claimed&&move.reconcile(move.target,accounted,previous,previousPending)&&
-     sameCoordinates(axis,previous)&&axis.pendingPos==previousPending&&
+     sameCoordinates(axis,previous)&&
      axis.backlashSteps>=0&&uint32_t(axis.backlashSteps)==move.initial.backlash;
  }
  bool updateLocked(::Axis& axis,uint32_t authorized,uint32_t actual,

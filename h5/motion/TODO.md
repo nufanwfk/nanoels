@@ -13,17 +13,18 @@ A box is checked when nothing in it uses `stepTo()`, `stepToContinuous()`, `step
       The spindle moves use `stepWithSpindle()`, the others `stepToFinal()`, which the hardware makes
       when a mode calls it from `loop()`
 - [ ] X in a tapered THREAD. It still follows with `stepToContinuous()`, next to Z on the hardware
-- [ ] CUT, SLOT, GEAR and XGEAR: built, **only run in the model**. Jogging while GEAR is on waits until
-      the axis has left the gears, and then steps the old way. That hasn't been run at all
+- [ ] CUT, SLOT, GEAR and XGEAR: built, **only run in the model**.
 - [ ] CONE
 - [ ] ELLIPSE
 - [ ] ASYNC, steps from a timer
 - [ ] Y mode, steps from a timer
 - [ ] Joystick mode
 - [ ] G-code: G0 and G1, and G32
-- [ ] Jogging with the arrows, continuous and in steps
-- [ ] Handwheels and the joystick outside of its mode
-- [ ] Distances typed on the keypad
+- [ ] Jogging with the arrows, handwheels, and distances typed on the keypad, for Z and X: built, **only run
+      in the model**, also with GEAR on. They end where the original ends. When a button is released
+      it slows down over what is left, so harder than the acceleration setting if that is short; the
+      original stops dead there. The joystick outside of its mode uses the same code, but hasn't been run,
+      and neither has jogging in CONE and ASYNC
 
 This branch does all of it by itself, for the modes that `main` has. `threading-v2` and `diamond`
 aren't part of it, and need no change: they only use `axis_motion.h`, so they step the old way
@@ -40,8 +41,8 @@ without this branch and with the hardware when both are merged. Keep it that way
       still goes one way: at rest, and further along than the spindle, it ends, and the next one
       goes back. A spindle that stops or turns back during a cut isn't a fault any more. **Only run in
       a desktop model, see "Check"**
-- [x] `axisMoveTo()`, which can change on the way. It can only be asked from `loop()`, so jogs and
-      handwheels, which have their own tasks, can't use it yet
+- [x] `axisMoveTo()`, which can change on the way. It can only be asked from
+      `loop()`. Other tasks use `requestAxisMoveLocked()`
 - [x] Changes to a move that is running, `CommandSlot::revise()`: another end, speed or pitch, for the steps
       that haven't been granted yet. The step count goes on. If it has to turn around, or can't stop in
       time, it slows down and starts another move

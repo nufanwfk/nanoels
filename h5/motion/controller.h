@@ -71,7 +71,7 @@ struct MotionAxis:MotionState {
    if(axis.total==axis.target()&&(!withdrawn||slowing)&&state!=State::Withdrawing){
      // The last step must be at a speed the axis can stop from, give or take 3 steps.
      const float last=state==State::Single?pace:float(clockHz)/float(axis.p),start=float(move.startRate);
-     if(!slowing&&!deadStop()&&last>1.1f*start+20.f&&last*last>start*start+6.f*float(move.endDeceleration))return fail("END_SPEED");
+     if(!slowing&&!deadStop()&&!move.abruptEnd&&last>1.1f*start+20.f&&last*last>start*start+6.f*float(move.endDeceleration))return fail("END_SPEED");
      state=State::Complete;
    }else if(state==State::Withdrawing){state=State::Complete;}
    else if(state==State::Single){state=State::Waiting;}

@@ -6807,13 +6807,14 @@ void resetGcodeState() {
 }
 
 void waitForPendingPosNear0(Axis* a) {
-  while (abs(a->pendingPos) > a->motorSteps / 3) {
+  while (axisStepsLeft(a) > a->motorSteps / 3 + axisStepsAhead(a) && emergencyStop == ESTOP_NONE) {
     taskYIELD();
   }
 }
 
 void waitForPendingPos0(Axis* a) {
-  while (a->pendingPos != 0) {
+  finishAxisJog(a);
+  while ((axisStepsLeft(a) != 0 || !isAxisAtRest(a)) && emergencyStop == ESTOP_NONE) {
     taskYIELD();
   }
 }
@@ -7011,6 +7012,11 @@ void cancelPendingJoystickMove(JoystickAxisState* joystickAxis, int previousDire
   joystickAxis->pulseFraction = 0;
 
   Axis* axis = joystickAxis->axis;
+  long target;
+  if (axisRequestTarget(axis, &target)) {
+    if (previousDirection * (target - axis->pos) > 0) finishAxisJog(axis);
+    return;
+  }
   if (xSemaphoreTake(axis->mutex, 10) != pdTRUE) return;
   int pendingDirection = axis->pendingPos > 0 ? 1 : (axis->pendingPos < 0 ? -1 : 0);
   if (pendingDirection == previousDirection) {
@@ -7334,12 +7340,14 @@ long spindleFromPos(Axis* a, long p) {
 }
 
 bool stepTo(Axis* a, long newPos, bool continuous) {
-  // A jog waits until the axis has left the gears. Modes just try again.
-  for (int ms = 0; a->movingManually && isAxisOwned(a) && ms < 1000; ms++) DELAY(1);
-  if (isAxisOwned(a)) return false;
+  // Jogs, handwheels, the joystick and typed distances come from other tasks. The hardware makes those.
+  bool request = axisOwnerIndex(a) >= 0 && xTaskGetCurrentTaskHandle() != loopTask && (a->movingManually || (!isOn && !continuous));
+  if (!request && isAxisOwned(a)) return false;
   if (xSemaphoreTake(a->mutex, 10) == pdTRUE) {
     a->continuous = continuous;
-    if (newPos == a->pos) {
+    if (request) {
+      requestAxisMoveLocked(a, newPos, max(1L, a->speedMax), a->movingManually, continuous);
+    } else if (newPos == a->pos) {
       a->pendingPos = 0;
     } else {
       a->pendingPos = newPos - a->motorPos - (newPos > a->pos ? 0 : a->backlashSteps);
@@ -7455,6 +7463,8 @@ bool moveGearboxAxisManually(Axis* a, int pulseDelta, int sign) {
 }
 
 long getManualMoveTargetPos(Axis* a, int sign) {
+  long target;
+  if (axisRequestTarget(a, &target)) return sign * (target - a->pos) > 0 ? target : a->pos;
   // pendingPos is motor travel; convert it back to the intended tool position.
   if (sign > 0 && a->pendingPos > 0) return a->motorPos + a->pendingPos;
   if (sign < 0 && a->pendingPos < 0) return a->motorPos + a->pendingPos + a->backlashSteps;
