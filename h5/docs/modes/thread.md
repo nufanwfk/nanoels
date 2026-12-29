@@ -17,7 +17,7 @@ Pictures such as <img src="../images/buttons/go.png" alt="Go" title="Go" height=
 ### Set up the machine
 
 1. **Set the pitch**, for example `2mm` or `20tpi`. Positive cuts a right-hand thread from right to left. Negative cuts a left-hand thread from left to right.
-2. **Set Z 0.** Move the tool to the start of the thread and press the Z position <img src="../images/buttons/z-position.png" alt="Z position" title="Z position" height="22" align="top"> / ⌨️`Z`. On the screen that is the number, not the blue Z, which turns the axis off.
+2. **Set Z 0.** Move the tool to the start of the thread. Press the Z position <img src="../images/buttons/z-position.png" alt="Z position" title="Z position" height="22" align="top"> / ⌨️`Z` to set the Z value at this point to 0. On the screen, press the number, not the blue Z, which turns the axis off.
 3. **Set the Z stops.** One goes before Z 0, with room for Z to get up to speed: the [lead-in](#lead-in). The other goes past the end of the thread, with room for Z to slow down: the [gutter](#thread-length-and-gutter). **The gutter has to be clear at full depth**, for example a groove. Z never goes past its stops.
 4. **Set the X stops.** One goes at the surface of the work, the other at full depth. Between cuts X [backs out a little further](#x-stops-and-retract) than the surface.
 
