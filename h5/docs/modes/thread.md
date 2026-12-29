@@ -4,7 +4,7 @@ Cuts a thread in several passes: external or internal, right-hand or left-hand, 
 
 **It is made to never cut a straight thread off pitch.** The controller keeps track of where Z is on the thread, from the spindle angle, during the whole cut:
 
-- Every pass follows the same groove, also if the spindle speed changes, or if you stop the operation and start it again.
+- Every pass follows the same groove, even if the spindle speed changes, or if you stop the operation and start it again.
 - The tool only goes into the work if Z is on the thread. If it isn't, X backs out before the work and the cut starts again.
 - If Z loses the thread during the cut, or you press Stop, X backs out first, with Z still moving.
 
@@ -158,12 +158,12 @@ The thread can end in a gutter, right at the Z end stop, or anywhere in between:
 | End of the thread | Z | X |
 |---|---|---|
 | Length set, enough gutter | Slows down at its `Acceleration` setting | Backs out from the end of the thread. This is the diagram |
-| Length set, short gutter | Slows down harder, the shorter the gutter is | Backs out from the end of the thread, but can still be backing out when Z stops |
+| Length set, short gutter | Slows down harder, the shorter the gutter is | Backs out from the end of the thread, and can still be backing out when Z stops. In a gutter it is clear of the work by then, so this has no effect on the thread |
 | No gutter, or no length set | Follows the spindle up to the end stop and stops hard there | Backs out after Z has stopped |
 
 **A gutter is easier on the lathe.** With a hard stop at a high speed the motor of Z can lose steps. At or below its `Start speed` Z can stop at once anyway.
 
-**If Z stops before X is out**, and the gutter isn't cut down to the depth of the thread, the tool cuts a ring there. In a groove like the one in the diagrams it touches nothing. X usually takes longer to back out than Z takes to slow down, so this can happen even when the controller doesn't say that the gutter is short. In the example of the diagram it asks for 0.92 mm (0.036"), but the tool is only back at the surface 1.36 mm (0.054") after the end of the thread, and fully backed out after 2.08 mm (0.082"). The gutter in the diagram is long enough for X to get out first.
+**If Z stops before X is out**, the thread itself is not affected: X only starts to back out after the end of the thread. In a gutter that is cut down to the depth of the thread, like the one in the diagrams, the tool touches nothing. If the gutter is shallower, the tool cuts a ring where Z stops. X usually takes longer to back out than Z takes to slow down, so this can happen even when the controller doesn't say that the gutter is short. In the example of the diagram it asks for 0.92 mm (0.036"), but the tool is only back at the surface 1.36 mm (0.054") after the end of the thread, and fully backed out after 2.08 mm (0.082"). The gutter in the diagram is long enough for X to get out first.
 
 Z never goes past its stops. If there is too little room at either end:
 
@@ -244,7 +244,9 @@ Setting the X stops:
 
 - The one for full depth is the depth at the deepest end of the slope.
 - The one where the operation starts has to be clear of the work at the other end.
-- If the tool gets deeper along the cut, the two have to be further apart than the taper is high. Otherwise `X stops too close` is shown. The tool also needs a groove to stop in at the end.
+- If the tool gets deeper along the cut, the two have to be further apart than the taper is high. Otherwise `X stops too close` is shown.
+
+**With a negative ratio, make a gutter at the end of the thread**, at least as deep as full depth, and put the Z end stop in it. The tool is deepest there, and Z stops hard before X backs out. Without a gutter the tool stops in the work at full depth and cuts a ring there. For an internal thread the gutter is a groove in the bore.
 
 **Tapered threads work differently from straight ones:**
 
@@ -258,7 +260,18 @@ Setting the X stops:
 
 ### Fitting a thread
 
-`Thread offset` in the Web UI, under `Stops and Axes`, cuts the next threads a little to the side, for example to widen a groove for a looser fit. Positive is towards the spindle, negative away from it. Zero, the stops and the tool don't move. It is saved, so set it back to 0 for the next part.
+If a thread is too tight, `Thread offset` can make its groove wider without cutting deeper. It cuts the next threads a little to the side, so that one side of the groove is cut away.
+
+![The groove gets wider, the path of the tool stays the same, and Z sets off at another spindle angle](../images/thread-offset.png)
+
+1. Stop the operation. In the Web UI, open `Thread offset` under `Stops and Axes`.
+2. Enter a small distance, for example 0.05 mm (0.002"), and press `Set`. Positive cuts away the side towards the spindle, negative the other side.
+3. Cut the same thread again, and try the fit. If it is still too tight, enter a larger offset. It counts from the original groove, not from the last offset.
+4. **Set it back to 0 for the next part.** It is saved, also when the controller is switched off.
+
+**You enter a distance along Z, but it changes the spindle angle at which Z sets off.** The controller converts it: offset ÷ lead × 360°, where the lead is pitch × starts. In the diagram, 0.25 mm (0.010") for a 2 mm (0.079") pitch is 45°. Z 0, the stops, the thread length and the path of the tool don't change, however large the offset is. So it never needs more room, and the cut starts and ends at the same places.
+
+The offset has to be less than the pitch.
 
 ### Messages
 
