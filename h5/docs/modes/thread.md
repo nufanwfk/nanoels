@@ -29,11 +29,11 @@ Press the blue mode button <img src="../images/buttons/mode.png" alt="Mode" titl
 
 | Step | What to enter | Details |
 |---|---|---|
-| Passes | Type a number or use <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-` | [Passes](#passes) |
-| Spring passes | The same way. `0` for none | [Passes](#passes) |
+| Passes | How many cuts it takes to reach full depth. The first one is the deepest, and each one after it takes less. More passes mean lighter cuts. Type a number or use <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-` | [Passes](#passes) |
+| Spring passes | Extra passes at the end that repeat the full depth without going deeper. The tool and the work bend away a little under load, and these cut what that left behind. Enter the number the same way, `0` for none | [Passes](#passes) |
 | External or internal, and starts | <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right` changes between external and internal. <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-` changes the number of starts | |
-| Cone ratio | Just confirm for a straight thread | [Tapered threads](#tapered-threads) |
-| Thread length | Type it (`1000` is 1.000 mm or 1.000 inch), or move the carriage to the end of the thread now. Just confirm to thread up to the end stop. Not asked for tapered threads | [Setting the length](#setting-the-length) |
+| Cone ratio | How much the thread tapers. For a straight thread confirm `Cone ratio 0.00000?` without typing anything | [Tapered threads](#tapered-threads) |
+| Thread length | Type it (`1000` is 1.000 mm or 1.000 inch), or move the carriage to the end of the thread now. This decides what happens at the end of the thread. With a length, Z slows down in the gutter. If you confirm without one, the thread goes on to the end stop and Z stops hard there. Not asked for tapered threads | [Setting the length](#setting-the-length) |
 | `Go?` | Check the highest spindle speed, and whether anything is short. Then confirm | [Max RPM](#max-rpm), [messages](#messages) |
 
 ### Cut
@@ -153,7 +153,17 @@ Between cuts X backs out past the surface by `Safe retract distance` in the Web 
 
 ### Passes
 
-The first passes are deeper than the last ones, because the cut gets wider as the tool goes in. With 4 passes, the depths are about 44%, 75%, 94% and 100%.
+The first passes are deeper than the last ones, because the cut gets wider as the tool goes in. With 4 passes, the depths are about 44%, 75%, 94% and 100%. The first pass is the heaviest cut, so choose the number of passes for that one:
+
+| Passes | First pass, part of the full depth | With a 1.2 mm (0.047") deep thread |
+|---|---|---|
+| 4 | 44% | 0.53 mm (0.021") |
+| 6 | 31% | 0.37 mm (0.014") |
+| 10 | 19% | 0.23 mm (0.009") |
+| 15 | 13% | 0.15 mm (0.006") |
+| 20 | 10% | 0.12 mm (0.005") |
+
+These are depths of X, measured on the radius.
 
 Spring passes come after those and repeat the full depth, to cut what the tool and the work sprang away. `Spring passes` in the Web UI's `Machine Config` sets the suggested number.
 
