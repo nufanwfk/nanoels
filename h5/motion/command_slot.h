@@ -3,6 +3,29 @@
 #include <atomic>
 
 namespace motion {
+// A position that loop() moves, for an axis to follow. One writer and one reader, which never waits. The
+// reader has the higher priority on the same core.
+struct Guide {
+ struct Sample{double pos;float speed,accel;uint32_t us;};
+ void write(double pos,float speed,float accel,uint32_t us){
+   const uint32_t s=seq.load(std::memory_order_relaxed);
+   seq.store(s+1,std::memory_order_relaxed);
+   std::atomic_thread_fence(std::memory_order_seq_cst);
+   sample.pos=pos;sample.speed=speed;sample.accel=accel;sample.us=us;
+   std::atomic_thread_fence(std::memory_order_seq_cst);
+   seq.store(s+2,std::memory_order_release);
+ }
+ __attribute__((always_inline)) bool read(Sample& out)const{
+   const uint32_t s=seq.load(std::memory_order_acquire);
+   if(!s||(s&1U))return false;
+   out.pos=sample.pos;out.speed=sample.speed;out.accel=sample.accel;out.us=sample.us;
+   std::atomic_thread_fence(std::memory_order_acquire);
+   return s==seq.load(std::memory_order_acquire);
+ }
+private:
+ std::atomic<uint32_t> seq{0};
+ volatile Sample sample{};
+};
 // Single application producer, single motion-task consumer. One
 // immutable handoff per axis (not a queue or new planner). The high
 // priority task cannot wait on the H5 axis or motion mutex. A separate
@@ -27,6 +50,7 @@ struct CommandSlot {
  std::atomic<uint32_t> revision{NoRevision};
  Move revised{};
  std::atomic<const char*> reason{""}; // why it faulted
+ Guide guide;
  struct AtomicProgress {
    std::atomic<uint32_t> seq{0},authorized{0},actual{0},rate{0},observedUs{0},terminal{0},flags{0},lineErrorMilli{0},feed{0},launchCount{0};
  } progress;
