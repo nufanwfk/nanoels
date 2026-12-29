@@ -6034,6 +6034,8 @@ void markAxis0(Axis* a) {
   a->originPos = -a->pos;
 }
 
+#include "path_motion.h"
+
 void setIsOnFromTask(bool on) {
   nextIsOn = on;
   nextIsOnFlag = true;
@@ -9930,6 +9932,7 @@ void loop() {
   } else if (mode == MODE_ELLIPSE) {
     modeEllipse(&z, &x);
   }
+  servicePath();
   serviceAxisMotion(&z);
   serviceAxisMotion(&x);
   if (!isAxisOwned(&z)) moveAxis(&z);
