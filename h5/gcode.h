@@ -33,7 +33,7 @@ bool gcodeError(const String& message, const String& command);
 void handleGcodeRealtime();
 bool G32(GcodeState& g, const String& command);
 long gcodeWaitForThreadPhase(Axis* lead, long pitchDu);
-bool gcodeMarkThreadOrigin(long spindleAtOrigin);
+bool gcodeMarkThreadOrigin(Axis* lead, long pitchDu);
 void setMeasure(int value);
 
 bool hasWord(const String& command, char letter) {
@@ -365,9 +365,8 @@ bool G32(GcodeState& g, const String& first) {
   ThreadLine t;
   if (!gcodeThreadLine(g, first, origin, gcodeTarget(g, first), t)) return false;
   gcodeAccept();
-  long spindleAtOrigin = gcodeWaitForThreadPhase(pathAxis(t.lead), t.pitchDu);
-  if (spindleAtOrigin < 0) return true;
-  if (!gcodeMarkThreadOrigin(spindleAtOrigin)) return false;
+  if (gcodeWaitForThreadPhase(pathAxis(t.lead), t.pitchDu) < 0) return true;
+  if (!gcodeMarkThreadOrigin(pathAxis(t.lead), t.pitchDu)) return false;
   for (int i = 0; i < PATH_AXES; i++) {
     t.start[i] -= origin.pos[i];
     t.end[i] -= origin.pos[i];

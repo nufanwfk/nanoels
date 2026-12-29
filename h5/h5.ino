@@ -7758,15 +7758,18 @@ long gcodeWaitForThreadPhase(Axis* lead, long pitchDu) {
   return -1;
 }
 
-bool gcodeMarkThreadOrigin(long spindleAtOrigin) {
+// Makes this the start of the thread. The spindle turned on while this waited for the mutex, so the angle
+// has to be from after that. Otherwise each pass would start a little later than the last one.
+bool gcodeMarkThreadOrigin(Axis* lead, long pitchDu) {
   if (xSemaphoreTake(motionMutex, 100) != pdTRUE) {
     setIsOnFromTask(false);
     writeBuffer(&outBuffer, "error: failed to synchronize G32\n");
     return false;
   }
+  long phase = spindleModulo(spindlePosGlobal - spindleFromPosWithPitch(lead, lead->posGlobal, pitchDu));
   markOrigin();
-  spindlePos = spindleAtOrigin;
-  spindlePosAvg = spindleAtOrigin;
+  spindlePos = phase;
+  spindlePosAvg = phase;
   xSemaphoreGive(motionMutex);
   return true;
 }
