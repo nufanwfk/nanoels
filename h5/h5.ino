@@ -9577,6 +9577,14 @@ void modeSlot() {
   }
 }
 
+// Between start and end, with the part of the way that belongs to this progress, and how fast that part grows.
+void stepAlongCurve(Axis* a, long start, long end, double part, double growth, long spindleDelta) {
+  if (start == end) return;
+  // Never quite 0, because then it wouldn't be known which way to go.
+  double steps = (end - start) * max(growth, 0.001) / spindleDelta;
+  axisFollowCurve(a, min(start, end), max(start, end), start + (end - start) * part, steps);
+}
+
 void modeEllipse(Axis* main, Axis* aux) {
   if (main->movingManually || aux->movingManually || turnPasses <= 0 ||
       main->leftStop == LONG_MAX || main->rightStop == LONG_MIN ||
@@ -9634,8 +9642,15 @@ void modeEllipse(Axis* main, Axis* aux) {
       long mainPos = mainEndStop - mainDelta + round(mainDelta * mainCoeff);
       float auxCoeff = auxForward ? (1 + sin(HALF_PI * (3 + progress0to1))) : sin(HALF_PI * progress0to1);
       long auxPos = auxStartStop + round(auxDelta * auxCoeff);
-      stepToContinuous(main, mainPos);
-      stepToContinuous(aux, auxPos);
+      if (progress0to1 == 1) {
+        stepToFinal(main, mainPos);
+        stepToFinal(aux, auxPos);
+      } else {
+        // Where they belong now, and how that changes with the spindle.
+        double angle = HALF_PI * (auxForward ? 3 + progress0to1 : progress0to1);
+        stepAlongCurve(main, mainEndStop - mainDelta, mainEndStop, auxForward ? cos(angle) : 1 - cos(angle), HALF_PI * (auxForward ? -sin(angle) : sin(angle)), spindleDelta);
+        stepAlongCurve(aux, auxStartStop, auxStartStop + auxDelta, auxForward ? 1 + sin(angle) : sin(angle), HALF_PI * cos(angle), spindleDelta);
+      }
       if (progress0to1 == 1 && main->pos == mainPos && aux->pos == auxPos) {
         opIndex++;
         opSubIndex = 0;
@@ -9933,7 +9948,7 @@ void loop() {
   applySettings();
   processSpindleCounter();
   discountFullSpindleTurns();
-  if (isOn && dupr != 0 && (isGearboxMode() || mode == MODE_TURN || mode == MODE_FACE || mode == MODE_CUT || mode == MODE_THREAD || mode == MODE_CONE || mode == MODE_JOYSTICK)) prepareAxisGears();
+  if (isOn && dupr != 0 && (isGearboxMode() || mode == MODE_TURN || mode == MODE_FACE || mode == MODE_CUT || mode == MODE_THREAD || mode == MODE_CONE || mode == MODE_JOYSTICK || mode == MODE_ELLIPSE)) prepareAxisGears();
   if (mode == MODE_JOYSTICK && spindlePosSync != 0 && !joystickLatheFeedCommandActive()) {
     cancelJoystickLatheSync();
     resetJoystickLatheFeedPosition();

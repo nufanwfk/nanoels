@@ -53,6 +53,9 @@ bool axisFollowGears(Axis* a, long low, long high, double steps);
 // The same, but it keeps to the other axis, from where that one really is: steps for each step of
 // lead, and at offset when lead is at 0. So a taper stays right if lead comes late.
 bool axisFollowAxis(Axis* a, const Axis* lead, long low, long high, double steps, long offset);
+// Along a curve: at pos when the spindle is at spindlePosAvg, and with steps for each count from there. Ask in
+// every loop. It takes another straight line whenever the last one is half a step off. Within low and high.
+bool axisFollowCurve(Axis* a, long low, long high, double pos, double steps);
 // Goes along with a position that the caller moves, up to end, which it reaches exactly. That may change its
 // speed by the start speed at once, and by the acceleration in between. Ask in every loop. Positions are
 // Axis::pos + Axis::originPos, speed and acceleration are in steps with a sign.
@@ -282,6 +285,15 @@ bool axisFollowGears(Axis* a, long low, long high, double steps) {
   return askAxisGears(a, low, high, steps, nullptr, spindleCount - spindlePos);
 }
 
+bool axisFollowCurve(Axis* a, long low, long high, double pos, double steps) {
+  int i = axisOwnerIndex(a);
+  if (i < 0) return false;
+  const HardwareGears& g = axisGears[i];
+  double count = spindleCount - spindlePos + spindlePosAvg;
+  bool same = g.moving && !g.lead && !g.guided && steps * g.steps > 0 && fabs((count - g.zero) * g.steps - pos) < 0.5;
+  return askAxisGears(a, low, high, same ? g.steps : steps, nullptr, same ? g.zero : count - pos / steps);
+}
+
 // Where the hardware is when this axis is at 0.
 long axisHardwareZero(const Axis* a) {
   return axisOwners[axisOwnerIndex(a)].offsetLocked(*a);
@@ -329,7 +341,7 @@ double axisBrakingSteps(int i) {
 }
 
 long gearsTarget(const HardwareGears& g) {
-  double at = g.guided ? g.guide - g.zero : g.lead ? (axisHardwareZero(g.lead) + g.lead->pos - g.zero) * g.steps : spindlePosAvg * g.steps;
+  double at = g.guided ? g.guide - g.zero : g.lead ? (axisHardwareZero(g.lead) + g.lead->pos - g.zero) * g.steps : (spindleCount - spindlePos + spindlePosAvg - g.zero) * g.steps;
   return lround(max(double(g.low), min(double(g.high), at)));
 }
 
