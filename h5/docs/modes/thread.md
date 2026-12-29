@@ -222,7 +222,7 @@ Setting the X stops:
 - The one where the operation starts has to be clear of the work at the other end.
 - If the tool gets deeper along the cut, the two have to be further apart than the taper is high. Otherwise `X stops too close` is shown. The tool also needs a groove to stop in at the end.
 
-**Tapered threads work differently from the diagram above:**
+**Tapered threads work differently from straight ones:**
 
 - They go from one Z stop to the other, not from Z 0, and have no length.
 - X is fully in before Z sets off, and Z stops hard at the end.
