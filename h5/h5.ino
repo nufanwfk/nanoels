@@ -7707,17 +7707,6 @@ void handleGcodeRealtime() {
   }
 }
 
-void gcodeWaitEpsilon(int epsilon) {
-  while (isOn && (abs(x.pendingPos) > epsilon || abs(z.pendingPos) > epsilon || abs(y.pendingPos) > epsilon || (SPINDLE_PAUSES_GCODE && getApproxRpm() < GCODE_MIN_RPM))) {
-    handleGcodeRealtime();
-    taskYIELD();
-  }
-}
-
-void gcodeWaitStop() {
-  gcodeWaitEpsilon(0);
-}
-
 // Stops, and doesn't let the next command run.
 bool gcodeError(const String& message, const String& command) {
   setIsOnFromTask(false);
@@ -9733,6 +9722,7 @@ void loop() {
   } else if (mode == MODE_ELLIPSE) {
     modeEllipse(&z, &x);
   }
+  serviceGcodeThread();
   servicePath();
   serviceAxisMotion(&z);
   serviceAxisMotion(&x);

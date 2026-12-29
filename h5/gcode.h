@@ -34,7 +34,6 @@ void handleGcodeRealtime();
 bool G32(GcodeState& g, const String& command);
 long gcodeWaitForThreadPhase(Axis* lead, long pitchDu);
 bool gcodeMarkThreadOrigin(long spindleAtOrigin);
-void gcodeWaitStop();
 void setMeasure(int value);
 
 bool hasWord(const String& command, char letter) {
@@ -269,17 +268,95 @@ void gcodeAccept() {
   gcodeNeedsOk = false;
 }
 
-void gcodeThreadTo(const ThreadLine& t, double part) {
+// The thread that is being cut. G32() adds the lines, and loop() moves the axes along them. Like the modes, it
+// doesn't know what makes the steps.
+struct GcodeThread {
+  std::atomic<bool> running{false};
+  ThreadLine line;
+  double countsAtStart; // Encoder counts at the start of this line.
+  std::atomic<bool> hasNext{false};
+  ThreadLine next;
+  bool slowing;         // For DITE.
+  unsigned long slowUs; // When that began,
+  double slowSpeed;     // and how fast it was, in parts of the line per second.
+};
+GcodeThread gcodeThread;
+
+// All axes to where they belong when this part of the line is done.
+void gcodeThreadTo(const GcodeThread& thread, double part) {
+  const ThreadLine& t = thread.line;
+  Axis* lead = pathAxis(t.lead);
   long travel = t.end[t.lead] - t.start[t.lead];
-  stepToContinuous(pathAxis(t.lead), t.start[t.lead] + lround(travel * part));
-  // The other axes go by where the lead really is, so that a taper stays right when it is late. If
-  // they have more steps than the lead, they would jump, and go by the spindle too.
-  double leadPart = min(1.0, max(0.0, double(pathAxis(t.lead)->pos - t.start[t.lead]) / travel));
+  bool joins = thread.hasNext;
   for (int i = 0; i < (ACTIVE_Y ? 3 : 2); i++) {
-    if (i == t.lead) continue;
+    Axis* a = pathAxis(i);
     long steps = t.end[i] - t.start[i];
-    stepToContinuous(pathAxis(i), t.start[i] + lround(steps * (labs(steps) > labs(travel) ? part : leadPart)));
+    if (steps == 0) {
+      // It can still be on its way to the end of the line before.
+      if (a->pos != t.end[i]) axisGuide(a, t.end[i] + a->originPos, t.end[i] + a->originPos, 0, 0);
+      continue;
+    }
+    // It doesn't have to stop between two lines.
+    long end = joins && (thread.next.end[i] - t.end[i]) * (steps > 0 ? 1 : -1) > 0 ? thread.next.end[i] : t.end[i];
+    long low = min(t.start[i], end), high = max(t.start[i], end);
+    if (i == t.lead || labs(steps) > labs(travel)) {
+      axisFollowCurve(a, low, high, t.start[i] + steps * part, steps / t.counts);
+    } else {
+      // By where the lead really is, so that a taper stays right when it is late. Not if there are more steps
+      // than the lead has, because then it would jump.
+      double ratio = double(steps) / travel;
+      axisFollowAxis(a, lead, low, high, ratio, t.start[i] - t.start[t.lead] * ratio);
+    }
   }
+}
+
+// From the speed of the spindle to a stop, evenly over the distance. False when that is over.
+bool gcodeThreadSlow(const GcodeThread& thread) {
+  const ThreadLine& t = thread.line;
+  double seconds = 2 * t.slowing / thread.slowSpeed;
+  double at = min(seconds, (micros() - thread.slowUs) / 1e6);
+  double speed = thread.slowSpeed * (1 - at / seconds);
+  double part = 1 - t.slowing + (thread.slowSpeed + speed) / 2 * at;
+  for (int i = 0; i < (ACTIVE_Y ? 3 : 2); i++) {
+    Axis* a = pathAxis(i);
+    long steps = t.end[i] - t.start[i];
+    if (a->pos == t.end[i]) continue;
+    double pos = at < seconds ? t.start[i] + steps * part : t.end[i];
+    axisGuide(a, t.end[i] + a->originPos, pos + a->originPos, steps * speed, at < seconds ? -steps * thread.slowSpeed / seconds : 0);
+  }
+  return at < seconds;
+}
+
+// Called by loop().
+void serviceGcodeThread() {
+  GcodeThread& thread = gcodeThread;
+  if (!thread.running) return;
+  if (!isOn) {
+    thread.running = false;
+    return;
+  }
+  double part = (spindlePosAvg - thread.countsAtStart) / thread.line.counts;
+  while (part >= 1 && !thread.slowing && thread.hasNext) {
+    thread.countsAtStart += thread.line.counts;
+    thread.line = thread.next;
+    thread.hasNext = false;
+    part = (spindlePosAvg - thread.countsAtStart) / thread.line.counts;
+  }
+  if (!thread.slowing && thread.line.slowing > 0 && part >= 1 - thread.line.slowing) {
+    thread.slowing = true;
+    thread.slowUs = micros();
+    thread.slowSpeed = max(1, getApproxRpm()) / 60.0 * ENCODER_STEPS_FLOAT / thread.line.counts;
+  }
+  if (thread.slowing) {
+    if (gcodeThreadSlow(thread)) return;
+  } else {
+    gcodeThreadTo(thread, part);
+    if (part < 1) return;
+  }
+  for (int i = 0; i < PATH_AXES; i++) {
+    if (pathAxis(i)->pos != thread.line.end[i] || pathAxis(i)->pendingPos != 0) return;
+  }
+  thread.running = false;
 }
 
 // A thread. G32 lines in a row are one thread, without a stop between them.
@@ -292,51 +369,50 @@ bool G32(GcodeState& g, const String& first) {
   if (spindleAtOrigin < 0) return true;
   if (!gcodeMarkThreadOrigin(spindleAtOrigin)) return false;
   for (int i = 0; i < PATH_AXES; i++) {
-    pathAxis(i)->speedMax = LONG_MAX;
     t.start[i] -= origin.pos[i];
     t.end[i] -= origin.pos[i];
   }
+  GcodeThread& thread = gcodeThread;
+  thread.line = t;
+  thread.countsAtStart = 0;
+  thread.slowing = thread.hasNext = false;
+  thread.running = true;
 
-  double countsAtStart = 0;
-  while (isOn) {
-    double part = max(0.0, (spindlePosAvg - countsAtStart) / t.counts);
-    if (t.slowing > 0 && part >= 1 - t.slowing) break;
-    if (part >= 1) {
-      // Go on with the next line if it is a G32.
-      String next;
-      if (!gcodeNextThread(next)) break;
-      PathPoint from = origin;
+  // Get the next line ready while this one is cut, if it is a G32.
+  String next;
+  PathPoint from;
+  bool wrong = false;
+  while (isOn && thread.running) {
+    if (!thread.hasNext && !wrong && t.slowing == 0 && gcodeNextThread(next)) {
+      from = origin;
       for (int i = 0; i < PATH_AXES; i++) from.pos[i] += t.end[i];
-      ThreadLine n;
-      if (!gcodeThreadLine(g, next, from, gcodeTarget(g, next, from), n)) return false;
-      gcodeAccept();
-      for (int i = 0; i < PATH_AXES; i++) {
-        n.start[i] -= origin.pos[i];
-        n.end[i] -= origin.pos[i];
+      // A mistake in it only counts at the end of this line.
+      GcodeState check = g;
+      check.check = true;
+      if (gcodeThreadLine(check, next, from, gcodeTarget(g, next, from), t)) {
+        gcodeAccept();
+        g.slowed = check.slowed;
+        for (int i = 0; i < PATH_AXES; i++) {
+          t.start[i] -= origin.pos[i];
+          t.end[i] -= origin.pos[i];
+        }
+        thread.next = t;
+        thread.hasNext = true;
+      } else {
+        wrong = true;
       }
-      countsAtStart += t.counts;
-      t = n;
-      continue;
     }
-    gcodeThreadTo(t, part);
     handleGcodeRealtime();
     taskYIELD();
   }
-  if (isOn && t.slowing > 0) {
-    // From the speed of the spindle to a stop, evenly over the distance.
-    double speed = max(1, getApproxRpm()) / 60.0 * ENCODER_STEPS_FLOAT / t.counts; // Parts per second.
-    double seconds = 2 * t.slowing / speed;
-    unsigned long startUs = micros();
-    double at;
-    while (isOn && (at = (micros() - startUs) / 1e6) < seconds) {
-      gcodeThreadTo(t, 1 - t.slowing + speed * at - speed * at * at / (2 * seconds));
-      handleGcodeRealtime();
-      taskYIELD();
-    }
-  }
   if (!isOn) return true;
-  for (int i = 0; i < (ACTIVE_Y ? 3 : 2); i++) stepToFinal(pathAxis(i), t.end[i]);
-  gcodeWaitStop();
+  if (wrong) return gcodeThreadLine(g, next, from, gcodeTarget(g, next, from), t);
+  if (thread.hasNext) {
+    // It came too late to go on without a stop.
+    thread.hasNext = false;
+    g.slowed = false;
+    return G32(g, next);
+  }
   return true;
 }
 
