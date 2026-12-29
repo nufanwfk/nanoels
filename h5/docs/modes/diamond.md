@@ -84,7 +84,13 @@ DIAMOND can cut a diamond knurl with a threading tool. It is slower than a knurl
 
 For example, with a pitch of 1.5 mm (0.059") and 25 starts, Z moves 37.5 mm (1.476") per turn. With the default `Machine Config`, Z can follow that up to 46 RPM. At 35 RPM and 0.55 mm (0.022") deep, the best room at each end is 8.5 mm (0.34"). With 6 passes that takes 300 cuts.
 
-**How many starts?** That is a matter of looks, and the only place where the diameter matters. For diamonds about as tall as they are long, divide the circumference of the work by the pitch. A 12 mm (0.472") part measures 37.7 mm (1.484") around, so a pitch of 1.5 mm needs about 25 starts. Fewer starts make taller diamonds, and more starts make flatter ones.
+**Any number of starts works.** It depends on the pattern you want:
+
+- **Fewer starts** make taller diamonds. They also take fewer cuts, need less room, and allow a faster spindle.
+- **More starts** make flatter diamonds.
+- **For diamonds about as tall as they are long**, divide the circumference of the work by the pitch. A 12 mm (0.472") part measures 37.7 mm (1.484") around, so a pitch of 1.5 mm needs about 25 starts.
+
+**The depth decides how pointed the diamonds are.** A shallow cut leaves flat tops. A deeper one makes the grooves wider, until the diamonds come to a point. A larger pitch needs more depth for that. Going deeper still makes the diamonds lower. Try it on scrap first.
 
 **Below 30 RPM the controller doesn't check that Z is on the thread**, see [turning the spindle by hand](thread.md#turning-the-spindle-by-hand). If the highest speed is lower than that, use a smaller pitch or fewer starts.
 
