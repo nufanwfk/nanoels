@@ -262,9 +262,15 @@ double threadLeadIn(double feed, double xDeep, double sync) {
   return threadRampSteps(feed) + sync * feed + threadClearTravel(feed, xDeep) + 4;
 }
 
-// With less, Z can't get up to speed, be on the thread and still turn back. It refuses only that.
+// While Z speeds up it can still get a little faster before it slows down.
+double threadFasterStill(double speed) {
+  return min(double(z.speedManualMove), speed + 0.022 * z.acceleration);
+}
+
+// With less, Z can't get up to speed, be on the thread and still turn back. It refuses only
+// that. The same as canClearThread() for a run-up without surprises.
 double threadLeastLeadIn(double feed, double xDeep) {
-  return threadLeadIn(feed, xDeep, THREAD_JOINED_US * 1e-6 + THREAD_ABORT_SPARE);
+  return threadRampSteps(feed) + THREAD_JOINED_US * 1e-6 * feed + THREAD_ABORT_SPARE * threadFasterStill(feed) + threadClearTravel(threadFasterStill(feed), xDeep) + 4;
 }
 
 // Enough to get it right the first time. Z can be faster than the thread for a moment, to catch up.
@@ -595,8 +601,7 @@ bool canClearThread(long travel, double spareSeconds) {
   double feed = threadRecentRate(2) * d.lead / ENCODER_STEPS_INT;
   double error = max(0.0f, axisReport(&z).error);
   double speed = threadRunUpSpeed(travel, error, feed);
-  // It can still speed up a little before it slows down.
-  if (speed < feed || error > 2 * threadTolerance()) speed = min(double(z.speedManualMove), speed + 0.022 * z.acceleration);
+  if (speed < feed || error > 2 * threadTolerance()) speed = threadFasterStill(speed);
   return travel + spareSeconds * speed + threadClearTravel(speed, threadXDeep()) <= d.cutStart;
 }
 
