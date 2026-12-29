@@ -311,6 +311,9 @@ struct MotionAxis:MotionState {
       (state!=State::Running&&state!=State::Waiting&&state!=State::Single&&state!=State::Draining))return false;
    const uint32_t end=axis.lookaheadEnd();
    if(next.motor.target<=end)return false;
+   // The last steps are out already, and it may stop before more can be granted. Then it ends here, and the
+   // planner starts another move.
+   if(axis.running&&state==State::Running&&end==axis.target()&&axis.guardLead(esp_timer_get_time())<int64_t(guardUs+wakeUs))return false;
    const float speed=axis.running?float(clockHz)/float(axis.p):pace,start=float(next.startRate);
    const uint32_t hard=next.endDeceleration<next.deceleration?next.deceleration:next.endDeceleration;
    if(hard!=Move::deadStop&&speed>start){
