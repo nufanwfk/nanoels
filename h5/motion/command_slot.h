@@ -14,13 +14,16 @@ struct CommandSlot {
    uint32_t authorized,actual,rate,observedUs,terminal;
    bool idle,settled,cancelled;
    int32_t lineErrorMilli=0;uint32_t feed=0;bool following=false;
+   // Where the spindle was at the start of the line, once it has started, and whether the move
+   // ended because the spindle went back.
+   bool launched=false,turned=false;int32_t launchCount=0;
  };
  static constexpr uint32_t leaseUs=4500;
  std::atomic<uint32_t> state{Empty},heartbeatUs{0},stopRequested{0},brakeBoundary{0};
  Move command{};
  std::atomic<const char*> reason{""}; // why it faulted
  struct AtomicProgress {
-   std::atomic<uint32_t> seq{0},authorized{0},actual{0},rate{0},observedUs{0},terminal{0},flags{0},lineErrorMilli{0},feed{0};
+   std::atomic<uint32_t> seq{0},authorized{0},actual{0},rate{0},observedUs{0},terminal{0},flags{0},lineErrorMilli{0},feed{0},launchCount{0};
  } progress;
  // Application calls only after exclusive claim, with direction setup
  // and coordinates/limits validated. It cannot publish over old work.
@@ -74,7 +77,8 @@ struct CommandSlot {
    progress.terminal.store(p.terminal,std::memory_order_relaxed);
    progress.lineErrorMilli.store(uint32_t(p.lineErrorMilli),std::memory_order_relaxed);
    progress.feed.store(p.feed,std::memory_order_relaxed);
-   progress.flags.store(unsigned(p.idle)|(unsigned(p.settled)<<1)|(unsigned(p.cancelled)<<2)|(unsigned(p.following)<<3),std::memory_order_relaxed);
+   progress.flags.store(unsigned(p.idle)|(unsigned(p.settled)<<1)|(unsigned(p.cancelled)<<2)|(unsigned(p.following)<<3)|(unsigned(p.launched)<<4)|(unsigned(p.turned)<<5),std::memory_order_relaxed);
+   progress.launchCount.store(uint32_t(p.launchCount),std::memory_order_relaxed);
    progress.seq.store(s+2,std::memory_order_release);
  }
  bool snapshot(Progress& out)const{
@@ -88,7 +92,8 @@ struct CommandSlot {
    p.observedUs=progress.observedUs.load(std::memory_order_relaxed);
    p.terminal=progress.terminal.load(std::memory_order_relaxed);
    const uint32_t bits=progress.flags.load(std::memory_order_relaxed);
-   p.idle=bits&1;p.settled=bits&2;p.cancelled=bits&4;p.following=bits&8;
+   p.idle=bits&1;p.settled=bits&2;p.cancelled=bits&4;p.following=bits&8;p.launched=bits&16;p.turned=bits&32;
+   p.launchCount=int32_t(progress.launchCount.load(std::memory_order_relaxed));
    p.lineErrorMilli=int32_t(progress.lineErrorMilli.load(std::memory_order_relaxed));
    p.feed=progress.feed.load(std::memory_order_relaxed);
    std::atomic_thread_fence(std::memory_order_acquire);

@@ -57,6 +57,11 @@ struct SpindleTracker {
  static constexpr uint32_t minEdgeUs=1000000/maxEdgeRate;
  static constexpr uint32_t settleUs=10;      // spikes are over by then
  static constexpr int turnedCounts=3;       // this many counts back is really turning back
+ // All below is for a spindle that turns forwards. When it turns backwards, counts are
+ // mirrored on the way in, and positions and speeds on the way out. Count n covers the angles
+ // from n to n+1, so its mirror image is -(n+1), which is ~n.
+ bool backwards=false;
+ IRAM_ATTR int32_t facing(int32_t count)const{return backwards?~count:count;}
  CaptureOwner& source;
  SpindleHistory history;   // only to start the filter
  SpindleFilter filter;
@@ -78,14 +83,16 @@ struct SpindleTracker {
  void recover(){
    CaptureEvent e;while(source.pop(e)){}
    source.drops.store(0);source.readErrors.store(0);
-   fault=nullptr;history.n=0;filter.on=false;aheadSince=0;have=timed=reading=ready=dirty=false;model={};
+   fault=nullptr;backwards=false;history.n=0;filter.on=false;aheadSince=0;have=timed=reading=ready=dirty=false;model={};
    cleanSince=esp_timer_get_time();
  }
  // Enough clean, recent readings to launch from.
  bool steady(){
-   return !fault&&have&&filter.on&&esp_timer_get_time()-cleanSince>=50000&&
+   return !fault&&!backwards&&have&&filter.on&&esp_timer_get_time()-cleanSince>=50000&&
      fit()&&model.rate>(timed?0:maxEdgeRate/2)&&!overdue(esp_timer_get_time()*10);
  }
+ // Enough to go on along a line that is known already.
+ bool usable()const{return !fault&&have&&ready;}
  // How long it is known not to have reached the next count. An edge would show at
  // once, a count only when it is read.
  IRAM_ATTR int64_t still(int64_t at10)const{return (timed?at10:lastSeen10)-lastMoved10;}
@@ -94,10 +101,11 @@ struct SpindleTracker {
    const int64_t gap=still(at10);
    return gap>7500&&!(double(gap)*model.rate<2.*els_rmt_phase::ticksPerSecond);
  }
- // The spindle turned back. A fast axis can't follow that. A slow one waits.
- IRAM_ATTR bool turnedBack(bool fast){
-   if(fast)return fail("SPINDLE_DIRECTION");
-   history.n=0;filter.on=false;return true;
+ // It turns the other way now. Start again with the mirror image.
+ IRAM_ATTR void turned(){
+   backwards=!backwards;lastCount=~lastCount;
+   history.n=0;filter.on=false;aheadSince=0;
+   model={lastSeen10,double(lastCount),0.};modelAccel=0;
  }
  IRAM_ATTR void add(int64_t at10,int32_t count,bool edge){
    if(!have||count!=lastCount)lastMoved10=at10;
@@ -114,12 +122,14 @@ struct SpindleTracker {
    for(unsigned j=0;j<CaptureOwner::ringSize&&source.pop(e,uint32_t(now)-settleUs);++j){
      const int64_t at=source.tickToCpu10(e.ticks,e.callbackUs,now);
      // A spike on the wire moves the count for a moment.
-     if(e.count>actual){++noise;continue;}
+     int32_t count=facing(e.count);
+     // Behind the last one it can be that the spindle has turned around.
+     if(count>facing(actual)&&(!have||count>lastCount)){++noise;continue;}
      if(!timed){
        // Edges from before the latest reading are no news.
-       if(have&&(at<=lastSeen10||e.count<=lastCount))continue;
+       if(have&&(at<=lastSeen10||(count<=lastCount&&count>lastCount-turnedCounts)))continue;
        timed=true;reading=false;
-       if(!have)lastCount=e.count-1;
+       if(!have)lastCount=count-1;
      }
      if(fast&&int32_t(uint32_t(now)-e.callbackUs)>750)return fail("CAPTURE_BACKLOG");
      const int32_t age=int32_t(e.callbackUs-uint32_t(at/10));
@@ -129,10 +139,10 @@ struct SpindleTracker {
      }
      // A real encoder bounces: extra edges without a new count, or a step back and
      // forth. Only a count beyond the last one is news.
-     const int64_t delta=int64_t(e.count)-lastCount;
+     const int64_t delta=int64_t(count)-lastCount;
      if(have&&(at<=lastSeen10||(delta<=0&&delta>-turnedCounts))){++noise;continue;}
-     if(delta<0&&!turnedBack(fast))return false;
-     add(at,e.count,true);
+     if(delta<0){turned();count=facing(e.count);}
+     add(at,count,true);
    }
    if(source.drops.load(std::memory_order_relaxed)||source.readErrors.load(std::memory_order_relaxed))return fail("CAPTURE_QUEUE");
    return true;
@@ -149,17 +159,17 @@ struct SpindleTracker {
    if(edges&&!consume(before,actual,fast))return false;
    if(edges&&timed){
      // An edge that just came in isn't used yet. If the count stays ahead, one was left out.
-     const int64_t ahead=int64_t(actual)-lastCount;
+     const int64_t ahead=int64_t(facing(actual))-lastCount;
      if(ahead<=0)aheadSince=0;
      else if(!aheadSince)aheadSince=after;
      else if(after-aheadSince>=(ahead>1?50:150)&&(before+after)*5>lastSeen10){
-       ++missed;aheadSince=0;add((before+after)*5,actual,false);
+       ++missed;aheadSince=0;add((before+after)*5,facing(actual),false);
      }
    }else if(reading&&after-before<=4&&(!have||(before+after)*5-lastSeen10>=readEvery10)){
-     if(have&&actual<lastCount&&!turnedBack(fast))return false;
-     add((before+after)*5,actual,false);
+     if(have&&facing(actual)<=lastCount-turnedCounts)turned();
+     if(!have||facing(actual)>=lastCount)add((before+after)*5,facing(actual),false);
    }
-   if(fast&&(!have||overdue(esp_timer_get_time()*10)))return fail("SPINDLE_STOPPED");
+   // If it stops, the next count is late, and rate() falls. The axis slows down with it.
    return true;
  }
  IRAM_ATTR bool fit(){
@@ -177,6 +187,10 @@ struct SpindleTracker {
    }
    return std::isfinite(model.rate);
  }
+ // For the outside: signed, and negative while it turns backwards.
+ IRAM_ATTR double position(int64_t at10)const{return backwards?-predict(at10):predict(at10);}
+ IRAM_ATTR double velocity(int64_t at10)const{return backwards?-rate(at10):rate(at10);}
+ IRAM_ATTR double acceleration(int64_t at10)const{return backwards?-accel(at10):accel(at10);}
  // Counts per second. If the next count is late, the spindle has slowed down.
  IRAM_ATTR double rate(int64_t at10)const{
    const double gap=double(still(at10));

@@ -13,7 +13,10 @@ struct MotionState {
  float pace=0; // speed of single steps
  int64_t lastControlUs=0,lastSingleUs=0;
  float feed=0,feedAccel=0;
- int64_t launchCount=0;
+ double launchCount=0;
+ int64_t startedUs=0;  // the last start from rest
+ int64_t aheadSince=0; // at rest and too far along the line
+ bool turned=false;    // ended because it has to go back
  bool begun=false,withdrawn=false,slowing=false,launchArmed=false,launched=false;
  bool ending=false; // slowing for the end harder than the usual limit
  const char* failure=nullptr;
@@ -87,22 +90,29 @@ struct MotionAxis:MotionState {
    if(axis.guardRefusals||axis.maxEdgeExcess||axis.accelViolations)return fail("EXECUTOR_GATE");
    return true;
  }
+ // Where the motor belongs at this spindle position, in steps along this move.
  __attribute__((always_inline)) double travelAt(double count)const{
-   return (count-double(launchCount))*move.stepsPerCount+move.lineTravel;
+   const double tool=(count-launchCount)*move.stepsPerCount+move.lineTravel;
+   return tool>0?tool+double(move.takeUp):tool;
  }
  // True once the spindle has passed the launch angle. If that pass was more
- // than 1 ms and more than a count ago, wait for the next one.
+ // than 1 ms and more than a count ago, wait for the next one, except at a low speed.
  IRAM_ATTR bool launch(const SpindleTracker& spindle,int64_t now){
    if(launched)return true;
-   const double count=spindle.predict(now*10);
+   if(move.resume){launchCount=move.lineCount;return launched=true;}
+   const double count=spindle.position(now*10);
    if(!launchArmed){
-     const int64_t turn=move.countsPerTurn,next=int64_t(count)+1-int64_t(move.launchAngle);
-     launchCount=int64_t(move.launchAngle)+(next>0?(next+turn-1)/turn:next/turn)*turn;
+     const int64_t turn=move.countsPerTurn,next=int64_t(move.launchAfter)+1-int64_t(move.launchAngle);
+     launchCount=double(int64_t(move.launchAngle)+(next>0?(next+turn-1)/turn:next/turn)*turn);
      launchArmed=true;
    }
-   if(count<double(launchCount))return false;
-   const double late=spindle.rate(now*10)*.001;
-   if(count-double(launchCount)>(late>1.?late:1.)){launchCount+=move.countsPerTurn;return false;}
+   // Before the start only the angle matters.
+   if(count<launchCount-double(move.countsPerTurn))launchCount-=double(move.countsPerTurn);
+   if(count<launchCount)return false;
+   const double late=spindle.velocity(now*10)*.001;
+   if(count-launchCount>(late>1.?late:1.)&&(late*1000.*move.stepsPerCount>double(move.startRate)||count-launchCount>=double(move.countsPerTurn))){
+     launchCount+=double(move.countsPerTurn);return false;
+   }
    launched=true;return true;
  }
  IRAM_ATTR bool deadStop()const{return move.endDeceleration==Move::deadStop;}
@@ -135,11 +145,14 @@ struct MotionAxis:MotionState {
    if(move.follow&&!slowing){
      if(!spindle.ready||spindle.fault)return fail("NO_SPINDLE_MODEL");
      const int64_t at=running?(axis.pcReadBefore+axis.pcReadAfter)/2:now;
-     feed=float(spindle.rate(now*10)*move.stepsPerCount);
-     feedAccel=float(spindle.accel(now*10)*move.stepsPerCount);
-     if(!(feed>=0))return fail("SPINDLE_DIRECTION");
+     // Below 0 while the spindle turns the other way than this move. It slows down then.
+     feed=float(spindle.velocity(now*10)*move.stepsPerCount);
+     feedAccel=float(spindle.acceleration(now*10)*move.stepsPerCount);
+     // Back before the start without a step: wait for the angle again.
+     if(launched&&!move.resume&&!axis.starts&&spindle.position(now*10)<launchCount-SpindleTracker::turnedCounts)launched=false;
      if(!launch(spindle,now))return true;
-     error=float(travelAt(spindle.predict(at*10))-double(running?axis.observedTotal:axis.total));
+     error=float(travelAt(spindle.position(at*10))-double(running?axis.observedTotal:axis.total));
+     if(!running&&hasToTurn(error,now))return true;
      desired=feed+CatchUp::speed(error,float(move.acceleration),float(move.deceleration),feedAccel);
      // Once started, keep moving: at least the start speed, unless the spindle
      // itself is slower than that.
@@ -171,6 +184,15 @@ struct MotionAxis:MotionState {
    if(slowing&&pace<=float(move.startRate))return withdraw();
    return step(desired,error,now);
  }
+ // At rest, but further along than the spindle. A move only goes one way, so this one ends, and
+ // the planner sends the next one back. Only beyond the jitter of an encoder.
+ IRAM_ATTR bool hasToTurn(float error,int64_t now){
+   const float jitter=float(move.stepsPerCount<0?-move.stepsPerCount:move.stepsPerCount)*float(move.jitter);
+   if(error>-(jitter+1.f)||(!axis.starts&&!move.resume)){aheadSince=0;return false;}
+   if(!aheadSince){aheadSince=now;return true;}
+   if(now-aheadSince<5000)return true;
+   turned=true;return withdraw();
+ }
  // Not running: start running, or make one step if it is time for it.
  IRAM_ATTR bool step(float desired,float error,int64_t now){
    const float lowest=float(move.startRate);
@@ -190,13 +212,13 @@ struct MotionAxis:MotionState {
    if(axis.starts&&now+50<lastSingleUs+gap)return true;
    if(owed&&desired>=float(runRate)&&next>=.99f*float(runRate)){
      if(!axis.start(now,true))return fail(axis.reason);
-     state=State::Running;return true;
+     startedUs=esp_timer_get_time();state=State::Running;return true;
    }
    // Keep the rhythm, so that the 100 us wakes average out.
    const int64_t due=lastSingleUs+gap;
    lastSingleUs=axis.starts&&now-due<200?due:now;pace=next;
    if(!axis.start(now,true,true))return fail(axis.reason);
-   state=State::Single;return true;
+   startedUs=esp_timer_get_time();state=State::Single;return true;
  }
  IRAM_ATTR bool drain(){
    if(!axis.shorten())return fail(axis.reason);
@@ -273,14 +295,16 @@ struct MotionService {
  IRAM_ATTR CommandSlot::Progress progress(const Channel& c)const{
    const auto& a=c.motion->axis;const Move& m=c.motion->move;
    // Nothing reads the counter while the axis waits at rest, but its position
-   // is exact, so the report is as of now.
-   const int64_t rest=a.running?0:esp_timer_get_time();
+   // is exact, so the report is as of now. The same goes for pulses that have just started, when
+   // the last reading is from before.
+   const int64_t rest=a.running&&a.pcReadAfter>=c.motion->startedUs?0:esp_timer_get_time();
    CommandSlot::Progress p{a.lookaheadEnd(),a.total,c.motion->state==MotionAxis::State::Running?(a.s->clock+a.p/2)/a.p:uint32_t(c.motion->pace),
      uint32_t(rest?rest:a.pcReadAfter),a.terminalCount,false,false,c.motion->withdrawn};
+   p.launched=c.motion->launched;p.launchCount=int32_t(c.motion->launchCount);p.turned=c.motion->turned;
    if(m.follow&&spindle.ready&&!spindle.fault&&a.starts&&a.pcReadAfter>=a.pcReadBefore){
-     const float error=float(c.motion->travelAt(spindle.predict((rest?rest:(a.pcReadBefore+a.pcReadAfter)/2)*10))-double(rest?a.total:a.observedTotal));
-     if(error>-1.e6f&&error<1.e6f&&c.motion->feed>0){
-       p.lineErrorMilli=int32_t(error*1000.f);p.feed=uint32_t(c.motion->feed+.5f);p.following=true;
+     const float error=float(c.motion->travelAt(spindle.position((rest?rest:(a.pcReadBefore+a.pcReadAfter)/2)*10))-double(rest?a.total:a.observedTotal));
+     if(error>-1.e6f&&error<1.e6f&&c.motion->launched){
+       p.lineErrorMilli=int32_t(error*1000.f);p.feed=c.motion->feed>0?uint32_t(c.motion->feed+.5f):0;p.following=true;
      }
    }
    return p;

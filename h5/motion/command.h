@@ -81,9 +81,18 @@ struct Move {
  bool follow=false;
  // Start when the spindle next passes this angle, in encoder counts. At that
  // pass the axis belongs `lineTravel` steps along this move, negative if that
- // point is behind the starting position. A missed pass means the next one.
+ // point is behind the starting position. A missed pass means the next one, unless the
+ // spindle is so slow that the axis can catch up at its start speed.
  uint32_t launchAngle=0,countsPerTurn=0;
+ int32_t launchAfter=0; // The spindle count when it was asked for.
  double lineTravel=0,stepsPerCount=0;
+ // One way of a path that goes back and forth with the spindle. The line then goes through
+ // `lineTravel` at the spindle position `lineCount`, without waiting for an angle, and
+ // stepsPerCount is negative on the way back. The first `takeUp` steps don't move the tool.
+ bool resume=false;
+ double lineCount=0;
+ uint32_t takeUp=0;
+ uint32_t jitter=0; // Counts that the encoder may turn back without the axis.
  uint32_t startRate=0,maxRate=0,acceleration=0,deceleration=0;
  // Slowing down for the end may be harder, 0 for the same. With `deadStop` it keeps
  // its speed up to the last step.
@@ -93,10 +102,10 @@ struct Move {
    if(!motor.valid||!motor.target||!motor.snapshotValid()||!startRate||startRate>maxRate||
       !acceleration||!deceleration)return false;
    if(!follow)return true;
-   if(!countsPerTurn||launchAngle>=countsPerTurn)return false;
-   if(!std::isfinite(stepsPerCount)||stepsPerCount<=0||!std::isfinite(lineTravel))return false;
-   // Backlash is taken up by a separate move before following a line.
-   return motor.initial.pos.motor==int64_t(motor.initial.pos.tool)-(motor.direction<0?motor.initial.backlash:0);
+   if(!std::isfinite(stepsPerCount)||stepsPerCount==0||!std::isfinite(lineTravel))return false;
+   if(int64_t(takeUp)!=int64_t(motor.target)-(int64_t(motor.toolGoal)-motor.initial.pos.tool)*motor.direction)return false;
+   if(resume)return std::isfinite(lineCount)&&takeUp<motor.target;
+   return countsPerTurn&&launchAngle<countsPerTurn&&stepsPerCount>0;
  }
 };
 } // namespace motion
