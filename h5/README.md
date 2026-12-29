@@ -503,7 +503,7 @@ It works like [automatic threading](#automatic-threading) with a length, but cut
 
 X is at the depth of the pass before Z sets off. Z has to be within 0.0005" of the thread while X can still back out before the work. If it isn't, X backs out and the cut starts again, up to 5 times. If Z gets further than 0.001" off during the cut, X backs out first, then Z stops. `Lead-in 0.71+, best 0.95` in the last step of the setup means that it cuts, but a cut can take a few tries. A slower spindle, or more room at both ends, avoids that.
 
-Enter during the operation leaves the remaining starts at this depth and goes on to the next one. Pitch, starts and stops can't be changed while it runs. Stop backs X out before Z stops, see [automatic threading](#automatic-threading).
+Enter during the operation leaves the remaining starts at this depth and goes on to the next one. Zero, pitch, starts and stops can't be changed while it runs. Stop backs X out before Z stops, see [automatic threading](#automatic-threading).
 
 ### Automatic threading
 
@@ -540,11 +540,11 @@ The last step shows the highest spindle speed, and if something is short:
 
 Both are in mm or inches, for the speed the spindle turns at. If both are short they take turns.
 
-**X is at the depth of the pass before Z sets off**, so both stops need room for the tool at full depth. Z has to be on the thread, within 0.0005", while X can still back out before the work. If it isn't, X backs out, Z stops and the same cut starts again, up to 5 times. After that it waits at the start stop with X clear and suggests what to change, such as `Lower RPM, lead-in 0.95, or Go to retry`. Press 🖥️`mPlay` / ⌨️`Enter` to try the same cut again, 5 more times, or 🖥️`mStop` / ⌨️`Esc` to end. In THREAD you can move the start stop before that, for more lead-in.
+**X is at the depth of the pass before Z sets off**, so both stops need room for the tool at full depth. Z has to be on the thread, within 0.0005", while X can still back out before the work. If it isn't, X backs out, Z stops and the same cut starts again, up to 5 times. After that it waits at the start stop with X clear and suggests what to change, such as `Lower RPM, lead-in 0.95, or Go to retry`. Press 🖥️`mPlay` / ⌨️`Enter` to try the same cut again, 5 more times, or 🖥️`mStop` / ⌨️`Esc` to end.
 
 **It only refuses to start if the lead-in is too short for Z to get onto the thread at all with room left to back X out**. The highest spindle speed takes that into account. If the spindle turns faster it shows `Slow the spindle down` and waits. If no speed fits, setup says `Not enough room before the thread`.
 
-Z never goes past its stops. Set the X start stop at the surface of the work: between cuts X backs out past it by `Safe retract distance` in the settings, 0.5 mm unless changed. In a bore, make sure that the back of the tool has room for that. If Z loses the thread during the cut, X backs out and the operation ends. Below 30 RPM this isn't checked, so the spindle can be turned by hand, with pauses. If the spindle turns backwards during a cut, Z goes back along the thread with it, as far as where it set off, and forwards again. If the spindle gets faster than that during a cut, it is checked from then on. If the tool isn't at the thread yet, the cut starts again. New stops are used from the next cut on. Pitch and starts can't be changed while it runs.
+Z never goes past its stops. Set the X start stop at the surface of the work: between cuts X backs out past it by `Safe retract distance` in the settings, 0.5 mm unless changed. In a bore, make sure that the back of the tool has room for that. If Z loses the thread during the cut, X backs out and the operation ends. Below 30 RPM this isn't checked, so the spindle can be turned by hand, with pauses. If the spindle turns backwards during a cut, Z goes back along the thread with it, as far as where it set off, and forwards again. If the spindle gets faster than that during a cut, it is checked from then on. If the tool isn't at the thread yet, the cut starts again. Zero, stops, pitch and starts can't be changed while it runs, and the handwheels and joystick don't do anything: it shows `Stop the job first`. To change them, stop, and start again.
 
 `Thread infeed angle` in the settings makes the leading edge of the tool do most of the cutting, in straight threads and [DIAMOND](#diamond-threading). Each pass then also moves the tool a little further along Z. The last pass is where it would be without the angle, so the size and position of the thread don't change. Use a little less than half the angle of the tool, such as 19 degrees for a 40 degree tool or 29 for 60 degrees. 0 feeds straight in. Don't change it in the middle of a thread.
 
@@ -552,7 +552,7 @@ Tapered threads don't have a length, these checks or the infeed angle. Stop stop
 
 You can skip to the next pass using 🖥️`mPlay` / ⌨️`Enter` while the operation is running.
 
-Press 🖥️`mStop` / ⌨️`Esc` to stop. During a cut X backs out first, with Z still on the thread, and then Z slows down. **Z keeps moving until X is out**, at most to its stop. Press again to stop both axes at once, which leaves X where it is. The manual move buttons also stop both at once, and so does Stop during a tapered thread.
+Press 🖥️`mStop` / ⌨️`Esc` to stop. During a cut X backs out first, with Z still on the thread, and then Z slows down. **Z keeps moving until X is out**, at most to its stop. Press again to stop both axes at once, which leaves X where it is. The manual move buttons, changing the mode and switching the X or Z motor off also stop both at once, and so does Stop during a tapered thread.
 
 ### Automatic half-spheres and half-ellipses
 

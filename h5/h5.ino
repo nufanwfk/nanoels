@@ -7063,6 +7063,7 @@ int getAndResetJoystickPulses(Axis* a) {
   int delta = *pulseQueue;
   *pulseQueue = 0;
   portEXIT_CRITICAL(&joystickPulseMux);
+  if (isOn) noteIgnoredMove(a, delta);
   return delta;
 }
 
@@ -7076,7 +7077,9 @@ int applyAxisEncoderBacklash(Axis* a, int delta) {
   } else if (a->pulsePos < a->pulsePosAvg - AXIS_ENCODER_BACKLASH) {
     a->pulsePosAvg = a->pulsePos + AXIS_ENCODER_BACKLASH;
   }
-  return int(a->pulsePosAvg - previousPulsePosAvg);
+  int pulses = a->pulsePosAvg - previousPulsePosAvg;
+  if (isOn) noteIgnoredMove(a, pulses);
+  return pulses;
 }
 
 int getAndResetPulses(Axis* a) {
@@ -8977,6 +8980,22 @@ void processKeypadEvent() {
     isPress ? buttonOnOffPress(false) : buttonOffRelease();
   }
 
+  if (isPress && isThreadCutRunning()) {
+    bool axisOff = !inNumpad && (keyCode == B_X_ENA || keyCode == B_Z_ENA);
+    if (axisOff) {
+      // Ends the job right there. X can't back out if it is the one that is off.
+      setThreadNote("Stopped");
+      setIsOnFromTask(false);
+    } else if (keyCode == B_X || keyCode == B_Z || keyCode == B_DIAMETER || keyCode == B_X_ENA ||
+        keyCode == B_STOPL || keyCode == B_STOPR || keyCode == B_STOPU || keyCode == B_STOPD) {
+      resetNumpad();
+      inNumpad = false;
+      beep();
+      showThreadBlocked();
+      return;
+    }
+  }
+
   if (mode == MODE_GCODE && isOn) {
     // Not allowed to interfere other than turn off.
     if (isPress && keyCode != B_OFF) beep();
@@ -9782,14 +9801,17 @@ void processSpindleCounter() {
 
 // Apply changes requested by the keyboard thread.
 void applySettings() {
-  bool holdStops = false;
   if (isThreadCutRunning()) {
-    // The cut is planned with these. THREAD takes new stops when a cut is done.
-    bool newStops = z.nextLeftStopFlag || z.nextRightStopFlag || x.nextLeftStopFlag || x.nextRightStopFlag;
-    if (nextDuprFlag || nextStartsFlag || (newStops && threadCut.bothHands)) beepFlag = true;
-    nextDuprFlag = nextStartsFlag = false;
-    if (threadCut.bothHands) z.nextLeftStopFlag = z.nextRightStopFlag = x.nextLeftStopFlag = x.nextRightStopFlag = false;
-    holdStops = threadCut.step == CUT_FOLLOW || threadCut.step == CUT_ABORT;
+    // The cuts are planned with these.
+    if (nextDuprFlag || nextStartsFlag || z.nextLeftStopFlag || z.nextRightStopFlag || x.nextLeftStopFlag || x.nextRightStopFlag) {
+      nextDuprFlag = nextStartsFlag = z.nextLeftStopFlag = z.nextRightStopFlag = x.nextLeftStopFlag = x.nextRightStopFlag = false;
+      beepFlag = true;
+      showThreadBlocked();
+    }
+  }
+  if (threadBlockedMillis != 0 && millis() - threadBlockedMillis > 2000) {
+    threadBlockedMillis = 0;
+    lcdHashLine3 = LCD_HASH_INITIAL;
   }
   if (nextDuprFlag) {
     applyDupr();
@@ -9799,19 +9821,19 @@ void applySettings() {
     applyStarts();
     nextStartsFlag = false;
   }
-  if (z.nextLeftStopFlag && !holdStops) {
+  if (z.nextLeftStopFlag) {
     applyLeftStop(&z);
     z.nextLeftStopFlag = false;
   }
-  if (z.nextRightStopFlag && !holdStops) {
+  if (z.nextRightStopFlag) {
     applyRightStop(&z);
     z.nextRightStopFlag = false;
   }
-  if (x.nextLeftStopFlag && !holdStops) {
+  if (x.nextLeftStopFlag) {
     applyLeftStop(&x);
     x.nextLeftStopFlag = false;
   }
-  if (x.nextRightStopFlag && !holdStops) {
+  if (x.nextRightStopFlag) {
     applyRightStop(&x);
     x.nextRightStopFlag = false;
   }

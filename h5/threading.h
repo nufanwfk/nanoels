@@ -134,6 +134,29 @@ bool threadRefuse(const char* note) {
   return false;
 }
 
+// Something that can't be done or changed while a thread is cut. The note goes away by itself,
+// see applySettings().
+unsigned long threadBlockedMillis = 0;
+
+void showThreadBlocked() {
+  threadBlockedMillis = max(1UL, millis());
+  lcdHashLine3 = LCD_HASH_INITIAL;
+}
+
+// A handwheel or joystick that is ignored. Not for a wheel that only shakes.
+void noteIgnoredMove(const Axis* a, int pulses) {
+  static float turned[3] = {};
+  static unsigned long since[3] = {};
+  if (pulses == 0 || !isThreadCutRunning()) return;
+  int i = a == &z ? 0 : a == &x ? 1 : 2;
+  if (millis() - since[i] > 1000) {
+    turned[i] = 0;
+    since[i] = millis();
+  }
+  turned[i] += pulses;
+  if (fabs(turned[i]) >= max(3.0f, a->pulsePerRevolution / 20)) showThreadBlocked();
+}
+
 // ------------------------------------------------------------------ spindle speed
 
 // Over the last whole turn, so that small speed changes within a turn average out.
@@ -819,7 +842,6 @@ void modeThreading() {
       opIndexAdvanceFlag = d.ask = false;
       d.tries = 0;
       setThreadNote(nullptr);
-      if (!d.bothHands) readThreadStops(); // There may be more lead-in now.
       d.step = CUT_GO_BACK;
       break;
     case CUT_FINISH: // Z is at a stop, away from the thread.
@@ -844,6 +866,7 @@ String threadLengthPrompt(long steps) {
 
 // Empty to show what the other pass modes show.
 String threadMessage() {
+  if (isOn && threadBlockedMillis != 0) return "Stop the job first";
   bool asks = threadAsksLength();
   if (asks && inNumpad) return threadLengthPrompt(threadTypedLength());
   bool jogged = asks && fixedPos(&z, z.pos) != threadNotePos;
