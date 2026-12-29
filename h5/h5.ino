@@ -9948,7 +9948,7 @@ void loop() {
   applySettings();
   processSpindleCounter();
   discountFullSpindleTurns();
-  if (isOn && dupr != 0 && (isGearboxMode() || mode == MODE_TURN || mode == MODE_FACE || mode == MODE_CUT || mode == MODE_THREAD || mode == MODE_CONE || mode == MODE_JOYSTICK || mode == MODE_ELLIPSE)) prepareAxisGears();
+  if (isOn && (mode == MODE_GCODE || (dupr != 0 && (isGearboxMode() || mode == MODE_TURN || mode == MODE_FACE || mode == MODE_CUT || mode == MODE_THREAD || mode == MODE_CONE || mode == MODE_JOYSTICK || mode == MODE_ELLIPSE)))) prepareAxisGears();
   if (mode == MODE_JOYSTICK && spindlePosSync != 0 && !joystickLatheFeedCommandActive()) {
     cancelJoystickLatheSync();
     resetJoystickLatheFeedPosition();

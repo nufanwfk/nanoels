@@ -50,14 +50,16 @@ bool axisRun(Axis* a, long low, long high, long speed);
 // Like the gears of a lathe, both ways: at steps for each count of spindlePosAvg, from low to
 // high. Ask in every loop, with whatever is right then. It ends when the asking stops.
 bool axisFollowGears(Axis* a, long low, long high, double steps);
-// The same, but it keeps to the other axis, from where that one really is: steps for each step of
-// lead, and at offset when lead is at 0. So a taper stays right if lead comes late.
-bool axisFollowAxis(Axis* a, const Axis* lead, long low, long high, double steps, long offset);
-// Along a curve: at pos when the spindle is at spindlePosAvg, and with steps for each count from there. Ask in
-// every loop. It takes another straight line whenever the last one is half a step off. Within low and high.
+// These three are for a path that the caller works out. Ask in every loop, with whatever is right then. It
+// ends when the asking stops. They go both ways, and keep up as well as they can.
+// Along the spindle: at pos when it is at spindlePosAvg, and with steps for each count from there. For a
+// curve, that changes from loop to loop. Within low and high.
 bool axisFollowCurve(Axis* a, long low, long high, double pos, double steps);
-// Goes along with a position that the caller moves, up to end, which it reaches exactly. That may change its
-// speed by the start speed at once, and by the acceleration in between. Ask in every loop. Positions are
+// Keep to another axis, from where that one really is: steps for each step of lead, and at offset when lead
+// is at 0. So a taper stays right if lead comes late.
+bool axisFollowAxis(Axis* a, const Axis* lead, long low, long high, double steps, double offset);
+// Go along with a position that the caller moves, up to end, which it reaches exactly. That may change its
+// speed by the start speed at once, and by the acceleration in between. Positions are
 // Axis::pos + Axis::originPos, speed and acceleration are in steps with a sign.
 bool axisGuide(Axis* a, long end, double at, float speed, float acceleration);
 // Follows until it has to slow down to stop at end.
@@ -129,6 +131,8 @@ struct HardwareGears {
   double moveSteps, moveZero;
   long sentEnd; // The same of the change that was sent.
   double sentSteps, sentZero;
+  const Axis* sentLead;
+  bool sentGuided;
   unsigned long restSince; // In micros(), 0 is not at rest.
   bool resting = false;    // The spindle stands still, and the last target was restTarget.
   long restTarget;
@@ -285,9 +289,17 @@ bool axisFollowGears(Axis* a, long low, long high, double steps) {
   return askAxisGears(a, low, high, steps, nullptr, spindleCount - spindlePos);
 }
 
+// Y still gets its steps from moveAxis().
+bool stepToContinuous(Axis* a, long newPos);
+bool stepAxisTo(Axis* a, long low, long high, double pos) {
+  if (a->movingManually || low > high) return false;
+  a->speedMax = LONG_MAX;
+  return stepToContinuous(a, lround(max(double(low), min(double(high), pos))));
+}
+
 bool axisFollowCurve(Axis* a, long low, long high, double pos, double steps) {
   int i = axisOwnerIndex(a);
-  if (i < 0) return false;
+  if (i < 0) return stepAxisTo(a, low, high, pos);
   const HardwareGears& g = axisGears[i];
   double count = spindleCount - spindlePos + spindlePosAvg;
   bool same = g.moving && !g.lead && !g.guided && steps * g.steps > 0 && fabs((count - g.zero) * g.steps - pos) < 0.5;
@@ -299,14 +311,15 @@ long axisHardwareZero(const Axis* a) {
   return axisOwners[axisOwnerIndex(a)].offsetLocked(*a);
 }
 
-bool axisFollowAxis(Axis* a, const Axis* lead, long low, long high, double steps, long offset) {
+bool axisFollowAxis(Axis* a, const Axis* lead, long low, long high, double steps, double offset) {
+  if (axisOwnerIndex(a) < 0) return a != lead && stepAxisTo(a, low, high, offset + lead->pos * steps);
   if (a == lead || axisOwnerIndex(lead) < 0 || steps == 0) return false;
   return askAxisGears(a, low, high, steps, lead, axisHardwareZero(lead) - offset / steps);
 }
 
 bool axisGuide(Axis* a, long end, double at, float speed, float acceleration) {
   int i = axisOwnerIndex(a);
-  if (i < 0) return false;
+  if (i < 0) return stepAxisTo(a, LONG_MIN, LONG_MAX, at - a->originPos);
   HardwareGears& g = axisGears[i];
   // It goes one way until it is there.
   bool moving = g.moving && g.moveGuided && axisOwners[i].active();
@@ -360,11 +373,14 @@ AxisMoveState checkAxisMove(Axis* a, int i) {
     if (goal.run && !goal.asked) return AXIS_MOVE_END;
     return goal.pos != axisOwners[i].ledger.move.toolGoal || goal.speed != goal.moveSpeed || goal.keepSpeed != goal.moveKeepSpeed ? AXIS_MOVE_CHANGE : AXIS_MOVE_FINE;
   }
-  if (!g.asked || g.lead != g.moveLead || g.guided != g.moveGuided) return AXIS_MOVE_END;
-  bool changed = g.steps != g.moveSteps || g.zero != g.moveZero;
+  if (!g.asked) return AXIS_MOVE_END;
+  // Something else to follow. It can go on if that is on its way.
+  bool other = g.lead != g.moveLead || g.guided != g.moveGuided;
+  if (other && (gearsTarget(g) - a->pos) * g.moveWay < 0) return AXIS_MOVE_END;
+  bool changed = other || g.steps != g.moveSteps || g.zero != g.moveZero;
   // A short move at rest, or on its way to a stop.
   if (!axisOwners[i].follows) return changed ? AXIS_MOVE_END : AXIS_MOVE_FINE;
-  if ((g.steps > 0) != (g.moveSteps > 0)) return AXIS_MOVE_END; // It has to turn around.
+  if (!other && (g.steps > 0) != (g.moveSteps > 0)) return AXIS_MOVE_END; // It has to turn around.
   if (changed || (g.moveWay > 0 ? g.high : g.low) != g.moveEnd) return AXIS_MOVE_CHANGE;
   // At rest for a while, as near as a move along the spindle gets. Without one the flash can be
   // used, to save the positions.
@@ -431,6 +447,8 @@ bool changeAxisMove(Axis* a, int i) {
   g.sentEnd = end;
   g.sentZero = g.zero;
   g.sentSteps = g.steps;
+  g.sentLead = g.lead;
+  g.sentGuided = g.guided;
   goal.sentSpeed = goal.speed;
   goal.sentKeepSpeed = goal.keepSpeed;
   motion::wakeWorker();
@@ -446,6 +464,8 @@ void keepAxisMoveRight(Axis* a, int i) {
     g.moveEnd = g.sentEnd;
     g.moveZero = g.sentZero;
     g.moveSteps = g.sentSteps;
+    g.moveLead = g.sentLead;
+    g.moveGuided = g.sentGuided;
     axisGoals[i].moveSpeed = axisGoals[i].sentSpeed;
     axisGoals[i].moveKeepSpeed = axisGoals[i].sentKeepSpeed;
   }

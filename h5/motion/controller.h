@@ -306,7 +306,7 @@ struct MotionAxis:MotionState {
  // Go on as another move in the same direction, from the same starting point, without a stop.
  // Only the steps that haven't been granted change. False if it is too late for that.
  IRAM_ATTR bool revise(const Move& next){
-   if(!begun||slowing||withdrawn||next.follow!=move.follow||next.source!=move.source||(next.follow&&(!next.resume||!launched))||
+   if(!begun||slowing||withdrawn||next.follow!=move.follow||(next.follow&&(!next.resume||!launched))||
       next.motor.direction!=move.motor.direction||
       (state!=State::Running&&state!=State::Waiting&&state!=State::Single&&state!=State::Draining))return false;
    const uint32_t end=axis.lookaheadEnd();
@@ -450,7 +450,10 @@ struct MotionService {
        auto& c=channels[(first+n)&1U];if(!active(c))continue;
        if(!permitted(c)){cancelAll("HEARTBEAT",true);break;}
        if(c.slot->revision.load(std::memory_order_acquire)==CommandSlot::Sent){
-         const bool taken=c.motion->revise(c.slot->revised);
+         const Move& next=c.slot->revised;
+         // To follow the spindle after something else, its readings have to be good already.
+         const bool ready=!next.follow||next.source!=Move::Spindle||c.motion->followsSpindle()||spindle.usable();
+         const bool taken=ready&&c.motion->revise(next);
          if(taken)c.slot->command=c.slot->revised;
          c.slot->revision.store(taken?CommandSlot::Taken:CommandSlot::Refused,std::memory_order_release);
        }
