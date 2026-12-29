@@ -2,9 +2,9 @@
 
 Cuts a thread in several passes: external or internal, right-hand or left-hand, with one or more starts, straight or tapered.
 
-![One cut of a right-hand external thread, with the speed of Z above the work and the path of the tool below it](../images/thread.png)
+![One cut of a right-hand external thread, with the behavior of Z above the work and the path of the tool below it](../images/thread.png)
 
-This is one cut of a right-hand external thread. Read it from right to left. The bar at the top is the speed of Z. The line at the bottom is the path of the tool, where up is into the work. At the numbered points the controller decides whether to go on:
+This is one cut of a right-hand external thread. Read it from right to left. The bar at the top shows the behavior of Z. The line at the bottom is the path of the tool, where up is into the work. At the numbered points the controller decides whether to go on:
 
 1. **Set off.** Waits up to 3 seconds for a steady spindle speed, then Z sets off at the spindle angle of this start.
 2. **Go in or try again.** If Z is within 0.0005" of the thread, X goes fully in. If not, X backs out while Z slows down, and the same cut starts again. After 5 tries the operation ends.
