@@ -34,9 +34,10 @@ without this branch and with the hardware when both are merged. Keep it that way
 
 `axis-motion` has these now. This branch needs its own versions, with the same names:
 
-- [ ] `axisFollow()` going back with the spindle. Now a spindle that turns backwards is a fault here. The
-      predicted spindle position must not run on when the spindle stops, and a spindle turned by
-      hand, with pauses, has to work
+- [x] `axisFollow()` going back with the spindle, and a spindle turned by hand, with pauses. Each move
+      still goes one way: at rest, and further along than the spindle, it ends, and the next one
+      goes back. A spindle that stops or turns back during a cut isn't a fault any more. **Only run in
+      a desktop model, see "Check"**
 - [ ] `axisMoveTo()`, which can change on the way, for ASYNC, jogs, the joystick and handwheels
 - [ ] `axisFollowAxis()`, Z and X in proportion, for CONE and tapered threads
 - [ ] `path_motion.h`, for G-code and ELLIPSE. Until then its steps come from `moveAxis()`
@@ -56,6 +57,11 @@ How the axes move is decided in `axis-motion`. This branch only makes the steps 
 
 ## Check
 
+- [ ] On two bench boards, before a lathe: follow a spindle that is turned by hand, stops, and turns
+      back, slowly and from full speed. No faults, all steps counted, and at rest within a few
+      counts of the angle. The model has perfect timing, no late wakes and a clean encoder
+- [ ] After a sudden stop at speed Z needs its braking distance, and then comes back. The original stops
+      dead instead, and can lose steps. Decide if that is right in a deep cut
 - [ ] `Step pulses` in the Machine Config on two bench boards: 10 + 4 us at 70000 steps/s, 5 + 5 us at
       100000 and 2.5 + 2.5 us at 200000. No axis stops because a renewal couldn't be proven, and all
       steps are counted. Raise `minPulse` in `worker.h` if the shortest don't pass

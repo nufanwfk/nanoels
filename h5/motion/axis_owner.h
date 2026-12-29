@@ -92,7 +92,7 @@ struct AxisOwner {
      if(!slot.snapshot(p)||
         !ledger.retireLocked(a,p.authorized,p.terminal,p.actual,p.idle,p.settled,p.cancelled)||
         !slot.acknowledge()){slot.withdraw();return false;}
-     published=false;return true;
+     last=p;published=false;return true;
    }
    if(slot.snapshot(p)){
      if(!ledger.updateLocked(a,p.authorized,p.actual,p.observedUs)){slot.withdraw();return false;}

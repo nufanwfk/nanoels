@@ -65,7 +65,7 @@ void captureTask(void*){
 // not need them.
 __attribute__((always_inline)) inline bool ready(unsigned i,SpindleTracker& spindle){
  return slots[i].state.load(std::memory_order_acquire)==CommandSlot::Published&&
-   (!slots[i].command.follow||spindle.steady());
+   (!slots[i].command.follow||(slots[i].command.resume?spindle.usable():spindle.steady()));
 }
 void IRAM_ATTR __attribute__((noinline)) accept(MotionService& service,unsigned i){
  Move move;
