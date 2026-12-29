@@ -1,44 +1,62 @@
 # THREAD: automatic threading
 
-Cuts a thread in several passes: external or internal, right-hand or left-hand, with one or more starts, straight or tapered. Z follows the spindle, so every pass lands in the same groove.
-
-- [One cut](#one-cut)
-- [How a cut starts](#how-a-cut-starts)
-- [Before you start](#before-you-start)
-- [Setup](#setup)
-- [Passes](#passes)
-- [Thread length and room for Z](#thread-length-and-room-for-z)
-- [While it runs](#while-it-runs)
-- [Stopping](#stopping)
-- [Tapered threads](#tapered-threads)
-- [Fitting a thread](#fitting-a-thread)
-- [Messages](#messages)
-
-Pictures such as <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> are buttons on the touch screen, as they look in the default layout. Names after ⌨️, such as ⌨️`Enter`, are the same buttons on the keyboard.
-
-## One cut
+Cuts a thread in several passes: external or internal, right-hand or left-hand, with one or more starts, straight or tapered.
 
 ![One cut of a right-hand external thread, with the speed of Z above the work and the path of the tool below it](../images/thread.png)
 
-The picture shows one cut at full depth of a right-hand external thread, with a thread length set. Read it from right to left. The bar at the top is the speed of Z. The line at the bottom is the path of the tool, where up is into the work. Both show where Z is, not time.
-
-The lead-in and the gutter are to scale for one example: a 2 mm pitch at 300 RPM, 1.2 mm deep, with the default `Machine Config`. The thread between them is shortened. At another speed, pitch or acceleration the proportions are different.
-
-A left-hand thread is the mirror image: it starts at the left and Z moves right. For an internal thread X moves the other way, from the bore into the wall.
-
-At the numbered points the controller decides whether to go on:
+This is one cut of a right-hand external thread. Read it from right to left. The bar at the top is the speed of Z. The line at the bottom is the path of the tool, where up is into the work. At the numbered points the controller decides whether to go on:
 
 1. **Set off.** Waits up to 3 seconds for a steady spindle speed, then Z sets off at the spindle angle of this start.
 2. **Go in or try again.** If Z is within 0.0005" of the thread, X goes fully in. If not, X backs out while Z slows down, and the same cut starts again. After 5 tries the operation ends.
 3. **Keep cutting or abort.** This is checked from point 2 to the end of the thread. If Z gets more than 0.001" off, X backs out first, with Z still following the spindle. Then Z slows down and the operation ends.
 
-More about these checks:
+## Workflow
 
-- Steady means that the speed changes by no more than about 2.5% within a turn. Some lathes never get there, so after 3 seconds Z sets off anyway. Points 2 and 3 still protect the thread.
-- Below 30 RPM points 2 and 3 are not checked, so that the spindle can be turned by hand. If the spindle gets faster than that during a cut, they are checked from then on.
-- Both limits are wider if the encoder or the steps of Z are too coarse for them.
+Pictures such as <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> are buttons on the touch screen, as they look in the default layout. Names after ⌨️, such as ⌨️`Enter`, are the same buttons on the keyboard.
 
-## How a cut starts
+### Set up the machine
+
+1. **Set the pitch**, for example `2mm` or `20tpi`. Positive cuts a right-hand thread from right to left. Negative cuts a left-hand thread from left to right.
+2. **Set Z 0.** Move the tool to the start of the thread and press the Z position <img src="../images/buttons/z-position.png" alt="Z position" title="Z position" height="22" align="top"> / ⌨️`Z`. On the screen that is the number, not the blue Z, which turns the axis off.
+3. **Set the Z stops.** One goes before Z 0, with room for Z to get up to speed: the [lead-in](#lead-in). The other goes past the end of the thread, with room for Z to slow down: the [gutter](#thread-length-and-gutter). **The gutter has to be clear at full depth**, for example a groove. Z never goes past its stops.
+4. **Set the X stops.** One goes at the surface of the work, the other at full depth. Between cuts X [backs out a little further](#x-stops-and-retract) than the surface.
+
+A [tapered thread](#tapered-threads) needs different stops.
+
+### Answer the questions
+
+Press the blue mode button <img src="../images/buttons/mode.png" alt="Mode" title="Mode" height="22" align="top">, which shows the current mode, and choose `THREAD`. On the keyboard that is ⌨️`F6`. Then press Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter` to start, and again to confirm each step:
+
+| Step | What to enter | Details |
+|---|---|---|
+| Passes | Type a number or use <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-` | [Passes](#passes) |
+| Spring passes | The same way. `0` for none | [Passes](#passes) |
+| External or internal, and starts | <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right` changes between external and internal. <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-` changes the number of starts | |
+| Cone ratio | Just confirm for a straight thread | [Tapered threads](#tapered-threads) |
+| Thread length | Type it (`1000` is 1.000 mm or 1.000 inch), or move the tool to the end of the thread. Just confirm to thread up to the end stop. Not asked for tapered threads | [Thread length](#thread-length-and-gutter) |
+| `Go?` | Check the highest spindle speed, and whether anything is short. Then confirm | [Max RPM](#max-rpm), [messages](#messages) |
+
+### Cut
+
+1. **Turn on the spindle.** Everything else is automatic. When it is done, the tool is back at the start stops.
+2. **To skip a pass**, press Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter`. The starts that are left at this depth are not cut.
+3. **To stop**, press Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc`. **Z keeps moving until X is out.** See [Stopping](#stopping).
+
+New stops are used from the next cut on. Pitch and starts can't be changed while it runs.
+
+If the thread is too tight, see [Fitting a thread](#fitting-a-thread).
+
+## Details
+
+### The picture
+
+Both the bar and the line show where Z is, not time.
+
+The lead-in and the gutter are to scale for one example: a 2 mm pitch at 300 RPM, 1.2 mm deep, with the default `Machine Config`. The thread between them is shortened. At another speed, pitch or acceleration the proportions are different.
+
+A left-hand thread is the mirror image: it starts at the left and Z moves right. For an internal thread X moves the other way, from the bore into the wall.
+
+### Lead-in
 
 Every cut starts the same way, in the lead-in between the Z start stop and Z 0:
 
@@ -50,7 +68,7 @@ Every cut starts the same way, in the lead-in between the Z start stop and Z 0:
 
 If the lead-in is too short for step 5, X goes fully in before Z sets off. Steps 3 and 4 always have to fit, or it doesn't cut.
 
-### How much lead-in it needs
+#### How much it needs
 
 These are examples with the default `Machine Config`. The first row is the picture. They include the 10% of extra spindle speed that the controller allows for.
 
@@ -62,7 +80,7 @@ These are examples with the default `Machine Config`. The first row is the pictu
 
 *As in the picture* is enough for X to go in on the way. *At least* is without that. Below it, it doesn't cut at this speed.
 
-### What changes it
+#### What changes it
 
 | Factor | Z speeds up | Sync | X goes in |
 |---|---|---|---|
@@ -80,49 +98,23 @@ These are examples with the default `Machine Config`. The first row is the pictu
 
 **If the lead-in is too short,** slow the spindle down first. That helps every part of it. Otherwise move the start stop further from Z 0. Only raise `Acceleration` or `Start speed` if the motors don't lose steps with it.
 
+### On-thread checks
+
+These are points 2 and 3 in the picture, and the steady speed of point 1.
+
+- Steady means that the speed changes by no more than about 2.5% within a turn. Some lathes never get there, so after 3 seconds Z sets off anyway. Points 2 and 3 still protect the thread.
+- Below 30 RPM points 2 and 3 are not checked, so that the spindle can be turned by hand. If the spindle gets faster than that during a cut, they are checked from then on.
+- Both limits are wider if the encoder or the steps of Z are too coarse for them.
+
 ### Max RPM
 
 The last step of the setup shows a speed, such as `Max 2198 RPM`. **This is only what Z can do, not a speed to cut at.** It is the highest spindle speed at which Z can keep up with the thread and the lead-in is long enough, with 10% in hand. The controller doesn't know what your spindle, chuck, tool and material can take.
 
 For a fine thread the number can be surprisingly high, because Z hardly moves in a turn. With the default `Machine Config` and a lead-in of 10 mm, 32 TPI shows about 2200 RPM. For a coarse thread or many starts it can be the real limit.
 
-## Before you start
+### Thread length and gutter
 
-1. Set the pitch, for example `2mm` or `20tpi`. Positive cuts a right-hand thread from right to left. Negative cuts a left-hand thread from left to right.
-2. Move the tool to the start of the thread and press the Z position <img src="../images/buttons/z-position.png" alt="Z position" title="Z position" height="22" align="top"> / ⌨️`Z`. On the screen that is the number, not the blue Z, which turns the axis off. **A straight thread starts at Z 0.**
-3. Set both Z stops. The start stop has to be far enough before Z 0 for Z to get up to speed. The other one is the furthest that Z may go.
-4. Set both X stops: one at the surface of the work, the other at full depth.
-
-**Leave room behind the tool.** Between cuts X backs out past the surface by `Safe retract distance` in the Web UI, 0.5 mm unless changed. In a bore, make sure that the back of the tool doesn't touch the other side.
-
-## Setup
-
-Press the blue mode button <img src="../images/buttons/mode.png" alt="Mode" title="Mode" height="22" align="top">, which shows the current mode, and choose `THREAD`. On the keyboard that is ⌨️`F6`. Then press Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter` to start the setup and to confirm each step:
-
-| Step | What to enter |
-|---|---|
-| Passes | Type a number or use <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-` |
-| Spring passes | The same way. `0` for none. `Spring passes` in the Web UI's `Machine Config` sets the suggested number |
-| External or internal, and starts | <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right` changes between external and internal. <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-` changes the number of starts |
-| Cone ratio | Only for a [tapered thread](#tapered-threads). Otherwise just confirm |
-| Thread length | Optional, see [below](#thread-length-and-room-for-z). Not asked for tapered threads |
-| `Go?` | Shows the [highest spindle speed for Z](#max-rpm), and what is short |
-
-Turn on the spindle. When the operation is done, the tool is back at the start stops.
-
-## Passes
-
-The first passes are deeper than the last ones, because the cut gets wider as the tool goes in. With 4 passes, the depths are about 44%, 75%, 94% and 100%.
-
-Spring passes come after those and repeat the full depth, to cut what the tool and the work sprang away.
-
-With several starts, all of them are cut at one depth before X goes deeper.
-
-**Infeed angle.** With `Thread infeed angle` in the Web UI's `Machine Config`, the leading edge of the tool does most of the cutting. Each pass then also moves the tool a little further along Z. The last pass is where it would be without the angle, so the size and position of the thread don't change. Use a little less than half the angle of the tool, such as 29 degrees for a 60 degree tool or 19 for 40 degrees. `0` feeds straight in. Don't change it in the middle of a thread.
-
-## Thread length and room for Z
-
-**With a length**, X starts to back out at the end of the thread, and Z slows down in the gutter before its end stop. This is easier on the lathe. Type the length (`1000` is 1.000 mm or 1.000 inch), or move the tool to the end of the thread.
+**With a length**, X starts to back out at the end of the thread, and Z slows down in the gutter before its end stop. This is easier on the lathe.
 
 **Without a length**, the thread goes on to the end stop. Z stops hard there, and only then X backs out.
 
@@ -139,13 +131,21 @@ Z never goes past its stops. If there is too little room:
 
 The room needed grows with the spindle speed, the pitch and the number of starts. A slower spindle always needs less.
 
-## While it runs
+### X stops and retract
 
-- Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter` skips to the next pass. The starts that are left at this depth are not cut.
-- New stops are used from the next cut on.
-- Pitch and starts can't be changed.
+Between cuts X backs out past the surface by `Safe retract distance` in the Web UI, 0.5 mm unless changed. In a bore, make sure that the back of the tool doesn't touch the other side.
 
-## Stopping
+### Passes
+
+The first passes are deeper than the last ones, because the cut gets wider as the tool goes in. With 4 passes, the depths are about 44%, 75%, 94% and 100%.
+
+Spring passes come after those and repeat the full depth, to cut what the tool and the work sprang away. `Spring passes` in the Web UI's `Machine Config` sets the suggested number.
+
+With several starts, all of them are cut at one depth before X goes deeper.
+
+**Infeed angle.** With `Thread infeed angle` in the Web UI's `Machine Config`, the leading edge of the tool does most of the cutting. Each pass then also moves the tool a little further along Z. The last pass is where it would be without the angle, so the size and position of the thread don't change. Use a little less than half the angle of the tool, such as 29 degrees for a 60 degree tool or 19 for 40 degrees. `0` feeds straight in. Don't change it in the middle of a thread.
+
+### Stopping
 
 **After pressing Stop, Z keeps moving until X is out.** Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc` during a cut backs X out first, with Z still on the thread. Then Z slows down, at the latest at its stop. This saves the thread and the tool.
 
@@ -153,7 +153,7 @@ The room needed grows with the spindle speed, the pitch and the number of starts
 
 Don't rely on either in an emergency. Keep a physical switch within reach that cuts the power to the motors.
 
-## Tapered threads
+### Tapered threads
 
 Enter the cone ratio during setup, calculated [as for CONE](../../README.md#cone). After typing it, <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right` changes its sign:
 
@@ -174,11 +174,11 @@ Setting the X stops:
 - Stop stops both axes at once, with X still in the work.
 - The infeed angle isn't used.
 
-## Fitting a thread
+### Fitting a thread
 
 `Thread offset` in the Web UI, under `Stops and Axes`, cuts the next threads a little to the side, for example to widen a groove for a looser fit. Positive is towards the spindle, negative away from it. Zero, the stops and the tool don't move. It is saved, so set it back to 0 for the next part.
 
-## Messages
+### Messages
 
 | Message | Meaning |
 |---|---|
