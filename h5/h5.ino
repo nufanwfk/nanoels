@@ -3825,7 +3825,6 @@ struct Axis {
   bool movingManually; // whether stepper is being moved by left/right buttons
   long estopSteps; // amount of steps to exceed machine limits
   long backlashSteps; // amount of steps in reverse direction to re-engage the carriage
-  long gcodeRelativePos; // absolute position in steps that relative GCode refers to
 
   int ena; // Enable pin of this motor
   int dir; // Direction pin of this motor
@@ -3895,7 +3894,6 @@ void initAxis(Axis* a, char name, bool active, bool rotational, float motorSteps
   a->movingManually = false;
   a->estopSteps = maxTravelMm * 10000 / a->screwPitch * a->motorSteps;
   a->backlashSteps = backlashDu * a->motorSteps / a->screwPitch;
-  a->gcodeRelativePos = 0;
 
   a->ena = ena;
   a->dir = dir;
@@ -4023,6 +4021,7 @@ int gcodeProgramCount = 0;
 String gcodeProgram = "";
 int gcodeProgramCharIndex = 0;
 bool gcodeInDollar = false;
+bool gcodeNeedsOk = false; // The line that runs came from a sender, which waits for its ok.
 bool gcodeDryRun = false; // Lines from a sender are only checked.
 String gcodeNote = "";    // Shown instead of the usual question before the start.
 String gcodeAllowed = ""; // The program that may go past a stop at the next press of ON.
@@ -7652,20 +7651,6 @@ int getInt(const String& command, char letter) {
   return getValueString(command, letter).toInt();
 }
 
-float gcodeUnitScaleDu() {
-  return measure == MEASURE_METRIC ? 10000.0 : 254000.0;
-}
-
-long gcodeUnitToDu(float value) {
-  return round(value * gcodeUnitScaleDu());
-}
-
-long mmOrInchToAbsolutePos(Axis* a, float mmOrInch) {
-  long part1 = a->gcodeRelativePos;
-  long part2 = round(mmOrInch * gcodeUnitScaleDu() / a->screwPitch * a->motorSteps);
-  return part1 + part2;
-}
-
 // The rest of a saved program doesn't run after it was stopped in the middle.
 void endGcodeProgram() {
   gcodeProgram = "";
@@ -7797,82 +7782,6 @@ bool gcodeMarkThreadOrigin(long spindleAtOrigin) {
   return true;
 }
 
-// Single-pass spindle-synchronized thread cutting.
-bool G32(const String& command) {
-  // G32 uses F as thread lead per spindle revolution, not feed per minute.
-  float feed = getFloat(command, 'F');
-  if (feed <= 0) {
-    return gcodeError("G32 requires positive F pitch", command);
-  }
-
-  long pitchDuAbs = abs(gcodeUnitToDu(feed));
-  if (pitchDuAbs == 0 || pitchDuAbs > DUPR_MAX) {
-    return gcodeError("G32 F pitch out of range", command);
-  }
-
-  long xStart = x.pos;
-  long zStart = z.pos;
-  long yStart = y.pos;
-  long xEnd = command.indexOf(x.name) >= 0 ? mmOrInchToAbsolutePos(&x, getFloat(command, x.name)) : xStart;
-  long zEnd = command.indexOf(z.name) >= 0 ? mmOrInchToAbsolutePos(&z, getFloat(command, z.name)) : zStart;
-  long yEnd = command.indexOf(y.name) >= 0 ? mmOrInchToAbsolutePos(&y, getFloat(command, y.name)) : yStart;
-  long xDiff = xEnd - xStart;
-  long zDiff = zEnd - zStart;
-  long yDiff = yEnd - yStart;
-
-  Axis* lead = NULL;
-  long leadDiff = 0;
-  if (zDiff != 0) {
-    lead = &z;
-    leadDiff = zDiff;
-  } else if (xDiff != 0) {
-    lead = &x;
-    leadDiff = xDiff;
-  } else if (ACTIVE_Y && yDiff != 0) {
-    lead = &y;
-    leadDiff = yDiff;
-  } else {
-    return gcodeError("G32 requires an axis move", command);
-  }
-
-  long pitchDu = leadDiff > 0 ? pitchDuAbs : -pitchDuAbs;
-  long spindleTarget = spindleFromPosWithPitch(lead, leadDiff, pitchDu);
-  if (spindleTarget <= 0) {
-    return gcodeError("G32 move too short for pitch", command);
-  }
-
-  long spindleAtOrigin = gcodeWaitForThreadPhase(lead, pitchDu);
-  if (spindleAtOrigin < 0) return true;
-  if (!gcodeMarkThreadOrigin(spindleAtOrigin)) return false;
-
-  x.speedMax = LONG_MAX;
-  z.speedMax = LONG_MAX;
-  y.speedMax = LONG_MAX;
-
-  while (isOn) {
-    long spindle = spindlePosAvg;
-    bool finished = spindle >= spindleTarget;
-    float progress = finished ? 1.0 : spindle / float(spindleTarget);
-    if (progress < 0) progress = 0;
-    else if (progress > 1) progress = 1;
-
-    stepToContinuous(&x, round(xDiff * progress));
-    stepToContinuous(&z, round(zDiff * progress));
-    if (ACTIVE_Y) stepToContinuous(&y, round(yDiff * progress));
-
-    if (finished) break;
-    handleGcodeRealtime();
-    taskYIELD();
-  }
-
-  if (!isOn) return true;
-  stepToFinal(&x, xDiff);
-  stepToFinal(&z, zDiff);
-  if (ACTIVE_Y) stepToFinal(&y, yDiff);
-  gcodeWaitStop();
-  return true;
-}
-
 #include "gcode.h"
 
 void taskGcode(void *param) {
@@ -7966,8 +7875,9 @@ void taskGcode(void *param) {
           writeBuffer(&outBuffer, "error: comment not closed\n");
           setIsOnFromTask(false);
         } else if (charCode < 32 && gcodeCommand.length() > 1) {
+          gcodeNeedsOk = isWebSocket;
           if (gcodeDryRun ? dryRunGcodeCommand(gcodeCommand) : handleGcodeCommand(gcodeCommand)) {
-            if (isWebSocket) {
+            if (gcodeNeedsOk) {
               // The sender can go on when the line is accepted and there is room for more.
               while (isOn && pathPending() > GCODE_LINES_AHEAD) {
                 handleGcodeRealtime();
@@ -7976,6 +7886,7 @@ void taskGcode(void *param) {
               writeBuffer(&outBuffer, "ok\n");
             }
           }
+          gcodeNeedsOk = false;
           gcodeCommand = "";
           gcodeInSemicolon = false;
         } else if (charCode < 32) {

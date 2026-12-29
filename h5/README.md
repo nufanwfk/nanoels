@@ -185,7 +185,7 @@ Motion commands:
 
 - `G0`, `G00`, `G1`, `G01` - linear move on `X`, `Z`, and optionally `Y`. `G0` and `G1` use the same interpolation and feed handling. `F` sets the feed along the path in current units per minute and may be supplied on the move line, for example `G1 X12.5 Z-3 F120`.
 - `X...`, `Z...`, or `Y...` without a leading `G` - the same kind of move as the last one, `G1` at the start.
-- `G32` - single-pass spindle-synchronized threading move. `F` is the thread lead per spindle revolution in current units, not feed per minute. `F` must be positive; the thread direction comes from the axis movement direction, for example `G32 Z-10 F1.5`.
+- `G32` - single-pass spindle-synchronized threading move. `F` is the thread lead per spindle revolution in current units, not feed per minute. `F` must be positive; the thread direction comes from the axis movement direction, for example `G32 Z-10 F1.5`. It stops hard at the end. `DITE=` slows it down over that distance before the end instead, such as `G32 Z-12 F1.5 DITE=2`. `G32` lines in a row are one thread without a stop between them, for example to pull the tool out: `G32 Z-10 F1.5`, then `G32 X2 Z-12 F1.5 DITE=1.5`. From a sender this needs at least one line ahead in the settings.
 - `G2`, `G02`, `G3`, `G03` - clockwise and counterclockwise arc, seen with `+X` up and `+Z` to the right. The center is `I` in `X` and `K` in `Z`, from the start of the arc, for example `G3 X10 Z-10 K-10`. Or give the radius, `G3 X10 Z-10 R10`, negative for the longer way around. `X` and `I` are radius values, as `X` is in all moves. An arc that ends where it starts, with `I` or `K`, is a full circle.
 
 Mode and setup commands:

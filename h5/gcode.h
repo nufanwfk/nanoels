@@ -10,6 +10,7 @@ struct GcodeState {
   bool absolute = true;
   bool inch = false;
   int motion = 1;      // Last of G0 to G3, for lines with only axis words.
+  bool slowed = false; // The last command was a G32 with DITE, which ends the thread.
   float feed = GCODE_FEED_DEFAULT_DU_SEC;
   // Checking only: nothing moves, and pos is where the program would be.
   bool check = false;
@@ -30,7 +31,10 @@ const float GCODE_ARC_TOLERANCE_DU = 20; // Arcs are lines that are this close t
 
 bool gcodeError(const String& message, const String& command);
 void handleGcodeRealtime();
-bool G32(const String& command);
+bool G32(GcodeState& g, const String& command);
+long gcodeWaitForThreadPhase(Axis* lead, long pitchDu);
+bool gcodeMarkThreadOrigin(long spindleAtOrigin);
+void gcodeWaitStop();
 void setMeasure(int value);
 
 bool hasWord(const String& command, char letter) {
@@ -101,15 +105,18 @@ PathPoint gcodeStart(const GcodeState& g) {
   return g.check ? g.pos : pathEnd();
 }
 
-PathPoint gcodeTarget(const GcodeState& g, const String& command) {
+PathPoint gcodeTarget(const GcodeState& g, const String& command, PathPoint point) {
   const char names[PATH_AXES] = {z.name, x.name, y.name};
-  PathPoint point = gcodeStart(g);
   for (int i = 0; i < PATH_AXES; i++) {
     if (!hasWord(command, names[i]) || (i == 2 && !ACTIVE_Y)) continue;
     long steps = axisSteps(i, getFloat(command, names[i]) * gcodeUnitDu(g));
     point.pos[i] = g.absolute ? steps : point.pos[i] + steps;
   }
   return point;
+}
+
+PathPoint gcodeTarget(const GcodeState& g, const String& command) {
+  return gcodeTarget(g, command, gcodeStart(g));
 }
 
 bool gcodeLine(GcodeState& g, const String& command) {
@@ -178,16 +185,158 @@ bool gcodeMotion(GcodeState& g, const String& command) {
   return gcodeLine(g, command);
 }
 
-// Only checks. G32() does it.
-bool gcodeCheckThread(GcodeState& g, const String& command) {
-  float lead = getFloat(command, 'F');
-  if (lead <= 0) return gcodeFail(g, "G32 requires positive F pitch", command);
-  if (lead * gcodeUnitDu(g) > DUPR_MAX || lead * gcodeUnitDu(g) < 1) return gcodeFail(g, "G32 F pitch out of range", command);
-  PathPoint point = gcodeTarget(g, command);
-  if (point.pos[0] == g.pos.pos[0] && point.pos[1] == g.pos.pos[1] && point.pos[2] == g.pos.pos[2]) {
-    return gcodeFail(g, "G32 requires an axis move", command);
+// One G32 line. Positions are in steps from where the thread started.
+struct ThreadLine {
+  long start[PATH_AXES], end[PATH_AXES];
+  int lead;       // The axis that F is for: Z, or X if Z doesn't move.
+  long pitchDu;   // With the sign of the lead.
+  double counts;  // Encoder counts it takes.
+  double slowing; // DITE, as a part of the line. 0 stops hard at the end.
+};
+
+// F is the lead in units per turn. DITE= is the distance before the end over which it slows down.
+bool gcodeThreadLine(GcodeState& g, const String& command, const PathPoint& from, const PathPoint& to, ThreadLine& t) {
+  double pitch = getFloat(command, 'F') * gcodeUnitDu(g);
+  if (pitch <= 0) return gcodeFail(g, "G32 requires positive F pitch", command);
+  if (pitch < 1 || pitch > DUPR_MAX) return gcodeFail(g, "G32 F pitch out of range", command);
+  if (g.slowed) return gcodeFail(g, "DITE is only for the last G32", command);
+  t.lead = -1;
+  for (int i = PATH_AXES - 1; i >= 0; i--) {
+    t.start[i] = from.pos[i];
+    t.end[i] = to.pos[i];
+    if (to.pos[i] != from.pos[i]) t.lead = i;
   }
-  gcodeMoveTo(g, point);
+  if (t.lead < 0) return gcodeFail(g, "G32 requires an axis move", command);
+  double du = axisDu(t.lead, to.pos[t.lead] - from.pos[t.lead]);
+  t.pitchDu = lround(du > 0 ? pitch : -pitch);
+  t.counts = fabs(du) / pitch * ENCODER_STEPS_FLOAT;
+  if (t.counts < 1) return gcodeFail(g, "G32 move too short for pitch", command);
+  t.slowing = 0;
+  int word = command.indexOf("DITE=");
+  if (word >= 0) {
+    double distance = command.substring(word + 5).toFloat() * gcodeUnitDu(g);
+    if (distance <= 0) return gcodeFail(g, "DITE requires a distance", command);
+    t.slowing = min(1.0, distance / fabs(du));
+    g.slowed = true;
+  }
+  return true;
+}
+
+// Takes the next line if it is a G32 and all of it has arrived. Otherwise leaves it alone.
+bool gcodeNextThread(String& command) {
+  bool saved = mode == MODE_GCODE && gcodeProgramCharIndex > 0 && gcodeProgramCharIndex < gcodeProgram.length();
+  int size = saved ? gcodeProgram.length() - gcodeProgramCharIndex : (inBuffer.head + inBuffer.size - inBuffer.tail) % inBuffer.size;
+  bool inBrace = false, inSemicolon = false;
+  int empty = 0; // Lines without a command. They get an ok too.
+  command = "";
+  for (int i = 0; i < size; i++) {
+    char c = saved ? gcodeProgram.charAt(gcodeProgramCharIndex + i) : inBuffer.buffer[(inBuffer.tail + i) % inBuffer.size];
+    if (inBrace) {
+      inBrace = c != ')';
+    } else if (c == '(') {
+      inBrace = true;
+    } else if (c == ';' || (inSemicolon && c >= 32)) {
+      inSemicolon = true;
+    } else if (c > 0 && c < 32) {
+      inSemicolon = false;
+      if (command.length() == 0) {
+        empty++;
+        continue;
+      }
+      if (command.charAt(0) != 'G' || getInt(command, 'G') != 32) return false;
+      if (saved) gcodeProgramCharIndex += i + 1;
+      else inBuffer.tail = (inBuffer.tail + i + 1) % inBuffer.size;
+      if (!saved) {
+        for (; empty > 0; empty--) writeBuffer(&outBuffer, "ok\n");
+      }
+      gcodeNeedsOk = !saved;
+      return true;
+    } else if (c == 'G' && command.charAt(0) == 'N') {
+      command = "G"; // After the line number.
+    } else if (c == 'G' || c == 'M' ? command.length() > 0 : strchr("!?~%\"$=", c) != nullptr && c != 0 && !(c == '=' && command.charAt(0) == 'G')) {
+      return false; // Two commands in a line, or not a command.
+    } else if (c > 32 || (c == 32 && command.length() > 0)) {
+      command += c;
+    }
+  }
+  return false;
+}
+
+// The line is accepted, so that the sender can send the next one.
+void gcodeAccept() {
+  if (!gcodeNeedsOk || GCODE_LINES_AHEAD == 0) return;
+  writeBuffer(&outBuffer, "ok\n");
+  gcodeNeedsOk = false;
+}
+
+void gcodeThreadTo(const ThreadLine& t, double part) {
+  long travel = t.end[t.lead] - t.start[t.lead];
+  stepToContinuous(pathAxis(t.lead), t.start[t.lead] + lround(travel * part));
+  // The other axes go by where the lead really is, so that a taper stays right when it is late. If
+  // they have more steps than the lead, they would jump, and go by the spindle too.
+  double leadPart = min(1.0, max(0.0, double(pathAxis(t.lead)->pos - t.start[t.lead]) / travel));
+  for (int i = 0; i < (ACTIVE_Y ? 3 : 2); i++) {
+    if (i == t.lead) continue;
+    long steps = t.end[i] - t.start[i];
+    stepToContinuous(pathAxis(i), t.start[i] + lround(steps * (labs(steps) > labs(travel) ? part : leadPart)));
+  }
+}
+
+// A thread. G32 lines in a row are one thread, without a stop between them.
+bool G32(GcodeState& g, const String& first) {
+  PathPoint origin = pathEnd();
+  ThreadLine t;
+  if (!gcodeThreadLine(g, first, origin, gcodeTarget(g, first), t)) return false;
+  gcodeAccept();
+  long spindleAtOrigin = gcodeWaitForThreadPhase(pathAxis(t.lead), t.pitchDu);
+  if (spindleAtOrigin < 0) return true;
+  if (!gcodeMarkThreadOrigin(spindleAtOrigin)) return false;
+  for (int i = 0; i < PATH_AXES; i++) {
+    pathAxis(i)->speedMax = LONG_MAX;
+    t.start[i] -= origin.pos[i];
+    t.end[i] -= origin.pos[i];
+  }
+
+  double countsAtStart = 0;
+  while (isOn) {
+    double part = max(0.0, (spindlePosAvg - countsAtStart) / t.counts);
+    if (t.slowing > 0 && part >= 1 - t.slowing) break;
+    if (part >= 1) {
+      // Go on with the next line if it is a G32.
+      String next;
+      if (!gcodeNextThread(next)) break;
+      PathPoint from = origin;
+      for (int i = 0; i < PATH_AXES; i++) from.pos[i] += t.end[i];
+      ThreadLine n;
+      if (!gcodeThreadLine(g, next, from, gcodeTarget(g, next, from), n)) return false;
+      gcodeAccept();
+      for (int i = 0; i < PATH_AXES; i++) {
+        n.start[i] -= origin.pos[i];
+        n.end[i] -= origin.pos[i];
+      }
+      countsAtStart += t.counts;
+      t = n;
+      continue;
+    }
+    gcodeThreadTo(t, part);
+    handleGcodeRealtime();
+    taskYIELD();
+  }
+  if (isOn && t.slowing > 0) {
+    // From the speed of the spindle to a stop, evenly over the distance.
+    double speed = max(1, getApproxRpm()) / 60.0 * ENCODER_STEPS_FLOAT / t.counts; // Parts per second.
+    double seconds = 2 * t.slowing / speed;
+    unsigned long startUs = micros();
+    double at;
+    while (isOn && (at = (micros() - startUs) / 1e6) < seconds) {
+      gcodeThreadTo(t, 1 - t.slowing + speed * at - speed * at * at / (2 * seconds));
+      handleGcodeRealtime();
+      taskYIELD();
+    }
+  }
+  if (!isOn) return true;
+  for (int i = 0; i < (ACTIVE_Y ? 3 : 2); i++) stepToFinal(pathAxis(i), t.end[i]);
+  gcodeWaitStop();
   return true;
 }
 
@@ -207,6 +356,7 @@ bool gcodeRun(GcodeState& g, String command) {
   if (code == 'O' || code == 'S' || code == 'T') return true; // Program number, spindle speed, tool.
   int op = code == 'G' || code == 'M' ? getInt(command, code) : -1;
   bool thread = code == 'G' && op == 32;
+  if (!thread) g.slowed = false;
   if (!thread) {
     float feed = getFloat(command, 'F');
     if (feed > 0) g.feed = feed * gcodeUnitDu(g) / 60;
@@ -224,8 +374,12 @@ bool gcodeRun(GcodeState& g, String command) {
   if (code == 'G') {
     if (getValueString(command, 'G').indexOf('.') >= 0) return gcodeFail(g, "unsupported command", command); // Such as G92.1.
     if (thread) {
-      if (g.check) return gcodeCheckThread(g, command);
-      return !gcodeWaitPath() || G32(command);
+      if (!g.check) return !gcodeWaitPath() || G32(g, command);
+      ThreadLine t;
+      PathPoint end = gcodeTarget(g, command);
+      if (!gcodeThreadLine(g, command, g.pos, end, t)) return false;
+      gcodeMoveTo(g, end);
+      return true;
     } else if (op >= 0 && op <= 3) {
       g.motion = op;
       // An arc with only its center is a full circle.
@@ -255,9 +409,6 @@ void resetGcodeProgramState() {
 // Runs a command for real.
 bool handleGcodeCommand(const String& command) {
   gcodeState.inch = measure != MEASURE_METRIC;
-  z.gcodeRelativePos = gcodeState.absolute ? -z.originPos : z.pos;
-  x.gcodeRelativePos = gcodeState.absolute ? -x.originPos : x.pos;
-  y.gcodeRelativePos = gcodeState.absolute ? -y.originPos : y.pos;
   bool ok = gcodeRun(gcodeState, command);
   gcodeFeedDuPerSec = lround(gcodeState.feed);
   return ok;
