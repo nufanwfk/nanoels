@@ -6,7 +6,7 @@ Cuts a thread in several passes: external or internal, right-hand or left-hand, 
 
 This is one cut of a right-hand external thread. Read it from right to left. The bar at the top shows the behavior of Z. The line at the bottom is the path of the tool, where up is into the work. At the numbered points the controller decides whether to go on:
 
-1. **Set off.** Waits up to 3 seconds for a steady spindle speed, then Z sets off at the spindle angle of this start.
+1. **Set off.** Waits up to 3 seconds for a steady spindle speed. Then Z sets off at the spindle angle that puts it on the thread once it is up to speed.
 2. **Go in or try again.** If Z is within 0.0005" of the thread, X goes fully in. If not, X backs out while Z slows down, and the same cut starts again. After 5 tries the operation ends.
 3. **Keep cutting or abort.** This is checked from point 2 to the end of the thread. If Z gets more than 0.001" off, X backs out first, with Z still following the spindle. Then Z slows down and the operation ends.
 
@@ -61,9 +61,9 @@ A left-hand thread is the mirror image: it starts at the left and Z moves right.
 Every cut starts the same way, in the lead-in between the Z start stop and Z 0:
 
 1. **Line up.** With X clear, Z goes back to its start stop and takes up its backlash. X goes half way in.
-2. **Wait.** Z waits for a steady spindle speed, and then for the spindle angle of this start. This is point 1 in the picture. The controller plans the lead-in for the speed that the spindle has now.
+2. **Wait.** Z waits for a steady spindle speed, and then for the right spindle angle. This is point 1 in the picture. The controller works out the angle for this start and for the speed that the spindle has now. Z sets off a little early, because the thread catches up with it while it speeds up. The two meet when Z is up to speed.
 3. **Z speeds up** (green). It jumps to its `Start speed` and speeds up from there to the speed of the thread.
-4. **Z/spindle sync** (yellow). Z now has the right speed, but can still be a little ahead of or behind the thread. It corrects that by moving slightly faster or slower than the thread. The controller plans room for this, and Z is often on the thread sooner.
+4. **Z/spindle sync** (yellow). Z now has the right speed, and should be on the thread. It can still be a little ahead or behind, for example if the spindle speed changed on the way. It corrects that by moving slightly faster or slower than the thread. The controller plans room for this, and Z is often on the thread sooner.
 5. **X goes fully in**, from point 2. Z has to be on the thread by then. X is at depth before Z 0.
 
 If the lead-in is too short for step 5, X goes fully in before Z sets off. Steps 3 and 4 always have to fit, or it doesn't cut.
