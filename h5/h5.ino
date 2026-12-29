@@ -5992,7 +5992,7 @@ TaskHandle_t loopTask = nullptr;
 #include "axis_motion.h"
 
 void markAxisOrigin(Axis* a) {
-  cancelAxisMotion(a);
+  KeepAxisMove keep(a);
   bool hasSemaphore = xSemaphoreTake(a->mutex, 10) == pdTRUE;
   if (!hasSemaphore) {
     beepFlag = true;
@@ -7350,9 +7350,14 @@ bool stepTo(Axis* a, long newPos, bool continuous) {
   return false;
 }
 
+// Steps for each encoder count.
+double spindleRatio(const Axis* a) {
+  return double(dupr) * starts * a->motorSteps / a->screwPitch / ENCODER_STEPS_FLOAT;
+}
+
 // Keep the axis where the spindle says, between these positions. Call it in every loop.
 bool stepWithSpindle(Axis* a, long low, long high) {
-  return axisFollowGears(a, max(low, a->rightStop), min(high, a->leftStop), double(dupr) * starts * a->motorSteps / a->screwPitch / ENCODER_STEPS_FLOAT);
+  return axisFollowGears(a, max(low, a->rightStop), min(high, a->leftStop), spindleRatio(a));
 }
 
 // Moves the stepper so that the tool is located at the newPos.
@@ -9740,16 +9745,12 @@ void processSpindleCounter() {
 // Apply changes requested by the keyboard thread.
 void applySettings() {
   if (nextDuprFlag) {
-    if (restAxisGears()) { // Don't stop dead for a new pitch.
-      applyDupr();
-      nextDuprFlag = false;
-    }
+    applyDupr();
+    nextDuprFlag = false;
   }
   if (nextStartsFlag) {
-    if (restAxisGears()) {
-      applyStarts();
-      nextStartsFlag = false;
-    }
+    applyStarts();
+    nextStartsFlag = false;
   }
   if (z.nextLeftStopFlag) {
     applyLeftStop(&z);

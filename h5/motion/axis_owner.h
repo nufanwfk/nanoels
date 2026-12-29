@@ -46,6 +46,16 @@ struct H5Ledger {
    }
    return true;
  }
+ // The same steps so far, with another end.
+ bool reviseLocked(::Axis& axis,const SignedMove& next){
+   if(!matchesLocked(axis)||!next.valid||next.direction!=move.direction||next.target<accounted)return false;
+   move=next;axis.pendingPos=int32_t(int64_t(move.direction)*(move.target-accounted));
+   return matchesLocked(axis);
+ }
+ // The positions are counted from somewhere else now, also those of the axis. The steps stay.
+ void shift(int32_t by){
+   move.initial.pos.tool-=by;move.initial.pos.motor-=by;move.toolGoal-=by;
+ }
  // Only after worker verified true RMT terminal, output idle and exact
  // authorized/emitted reconciliation. Physical position is not implied.
  // Cancelled move can retire short; never auto-resume a cut.
@@ -64,7 +74,7 @@ struct H5Ledger {
 struct AxisOwner {
  H5Ledger ledger{};
  CommandSlot& slot;
- bool published=false;
+ bool published=false,follows=false; // whether the move follows the spindle
  CommandSlot::Progress last{}; // latest report
  explicit AxisOwner(CommandSlot& s):slot(s){}
 
@@ -74,7 +84,7 @@ struct AxisOwner {
      // No publication, therefore no possibility of a worker pulse.
      a.pendingPos=0;ledger.claimed=false;return false;
    }
-   last={};published=true;return true;
+   last={};taken=refused=false;published=true;follows=move.follow;return true;
  }
  // A move the worker never started on.
  bool recallLocked(::Axis& a){
@@ -82,6 +92,25 @@ struct AxisOwner {
    a.pendingPos=0;ledger.claimed=false;published=false;return true;
  }
  bool active()const{return published;}
+ SignedMove next{}; // The move that was sent as a change.
+ bool reviseLocked(const Move& move){
+   if(!published||!slot.revise(move))return false;
+   next=move.motor;return true;
+ }
+ // After reading the progress, which can be from after the change.
+ bool settleRevisionLocked(::Axis& a){
+   const uint32_t r=slot.revision.load(std::memory_order_acquire);
+   if(r!=CommandSlot::Taken&&r!=CommandSlot::Refused)return true;
+   const bool good=r==CommandSlot::Refused||ledger.reviseLocked(a,next);
+   taken=r==CommandSlot::Taken;refused=!taken;
+   slot.revision.store(CommandSlot::NoRevision,std::memory_order_release);
+   return good;
+ }
+ bool taken=false,refused=false; // the last change, until the application has seen it
+ void shift(int32_t by){
+   ledger.shift(by);
+   next.initial.pos.tool-=by;next.initial.pos.motor-=by;next.toolGoal-=by;
+ }
  // False if the position can't be trusted any more.
  bool pollLocked(::Axis& a,uint32_t nowUs){
    if(!published)return true;
@@ -89,13 +118,13 @@ struct AxisOwner {
    if(s==CommandSlot::Faulted||!ledger.matchesLocked(a)){slot.withdraw();return false;}
    CommandSlot::Progress p{};
    if(s==CommandSlot::Finished){
-     if(!slot.snapshot(p)||
+     if(!slot.snapshot(p)||!settleRevisionLocked(a)||
         !ledger.retireLocked(a,p.authorized,p.terminal,p.actual,p.idle,p.settled,p.cancelled)||
         !slot.acknowledge()){slot.withdraw();return false;}
      last=p;published=false;return true;
    }
    if(slot.snapshot(p)){
-     if(!ledger.updateLocked(a,p.authorized,p.actual,p.observedUs)){slot.withdraw();return false;}
+     if(!settleRevisionLocked(a)||!ledger.updateLocked(a,p.authorized,p.actual,p.observedUs)){slot.withdraw();return false;}
      last=p;
    }
    slot.refresh(nowUs);return true;

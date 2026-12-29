@@ -21,6 +21,11 @@ struct CommandSlot {
  static constexpr uint32_t leaseUs=4500;
  std::atomic<uint32_t> state{Empty},heartbeatUs{0},stopRequested{0},brakeBoundary{0};
  Move command{};
+ // A change to the move that is running, from the application. The worker takes it at its next
+ // wake, for the steps that it hasn't granted yet, or refuses it.
+ enum Revision:uint32_t { NoRevision, Sent, Taken, Refused };
+ std::atomic<uint32_t> revision{NoRevision};
+ Move revised{};
  std::atomic<const char*> reason{""}; // why it faulted
  struct AtomicProgress {
    std::atomic<uint32_t> seq{0},authorized{0},actual{0},rate{0},observedUs{0},terminal{0},flags{0},lineErrorMilli{0},feed{0},launchCount{0};
@@ -30,16 +35,24 @@ struct CommandSlot {
  bool publish(const Move& leg,uint32_t now){
    if(state.load(std::memory_order_acquire)!=Empty||!leg.valid()||stopRequested.load(std::memory_order_acquire))return false;
    brakeBoundary.store(0,std::memory_order_relaxed);
+   revision.store(NoRevision,std::memory_order_relaxed);
    command=leg;
    heartbeatUs.store(now,std::memory_order_relaxed);
    state.store(Published,std::memory_order_release);return true;
  }
  __attribute__((always_inline)) void withdraw(){stopRequested.store(1,std::memory_order_release);}
  // Planned abort: continue the supervised finite deceleration only
- // up to this exclusive travel boundary. STOP and lease outrank it.
+ // up to this travel boundary. STOP and lease outrank it.
  bool requestBrake(uint32_t boundary){
-   if(!boundary||boundary>=command.motor.target||state.load(std::memory_order_acquire)!=Owned)return false;
+   if(!boundary||boundary>command.motor.target||state.load(std::memory_order_acquire)!=Owned)return false;
    brakeBoundary.store(boundary,std::memory_order_release);return true;
+ }
+ // Application only. One at a time, and not once it has to slow down.
+ bool revise(const Move& next){
+   if(!next.valid()||state.load(std::memory_order_acquire)!=Owned||stopRequested.load(std::memory_order_acquire)||
+      brakeBoundary.load(std::memory_order_acquire)||revision.load(std::memory_order_acquire)!=NoRevision)return false;
+   revised=next;
+   revision.store(Sent,std::memory_order_release);return true;
  }
  void refresh(uint32_t now){
    if(!stopRequested.load(std::memory_order_acquire))
