@@ -19,7 +19,9 @@ Names like 🖥️`mPlay` and ⌨️`Enter` are [buttons on the screen and keys]
 
 ![One cut of a right-hand external thread, with the speed of Z above the work and the path of the tool below it](../images/thread.png)
 
-The picture shows one cut at full depth of a right-hand external thread, with a thread length set. Read it from right to left. The bar at the top is the speed of Z. The line at the bottom is the path of the tool, where up is into the work. Distances are not to scale.
+The picture shows one cut at full depth of a right-hand external thread, with a thread length set. Read it from right to left. The bar at the top is the speed of Z. The line at the bottom is the path of the tool, where up is into the work. Both show where Z is, not time.
+
+The lead-in and the gutter are to scale for one example: a 2 mm pitch at 300 RPM, 1.2 mm deep, with the default `Machine Config`. The thread between them is shortened. At another speed, pitch or acceleration the proportions are different.
 
 A left-hand thread is the mirror image: it starts at the left and Z moves right. For an internal thread X moves the other way, from the bore into the wall.
 
@@ -74,6 +76,8 @@ With several starts, all of them are cut at one depth before X goes deeper.
 **With a length**, X starts to back out at the end of the thread, and Z slows down in the gutter before its end stop. This is easier on the lathe. Type the length (`1000` is 1.000 mm or 1.000 inch), or move the tool to the end of the thread.
 
 **Without a length**, the thread goes on to the end stop. Z stops hard there, and only then X backs out.
+
+**The gutter has to be clear at full depth**, for example a groove. X usually takes longer to back out than Z takes to slow down. The gutter that the controller asks for is only enough for Z to slow down, so Z can be at its stop while the tool is still in the work. In the example of the picture it asks for 0.92 mm, but the tool is only out of the work 1.36 mm after the end of the thread, and fully backed out after 2.08 mm. The gutter in the picture is long enough for X to get out first.
 
 Z never goes past its stops. If there is too little room:
 
