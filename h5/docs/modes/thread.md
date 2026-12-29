@@ -7,8 +7,8 @@ Cuts a thread in several passes: external or internal, right-hand or left-hand, 
 This is one cut of a right-hand external thread. Read it from right to left. The bar at the top shows the behavior of Z. The line at the bottom is the path of the tool, where up is into the work. At the numbered points the controller decides whether to go on:
 
 1. **Set off.** Waits up to 3 seconds for a steady spindle speed. Then Z sets off at the spindle angle that puts it on the thread once it is up to speed.
-2. **Go in or try again.** If Z is within 0.0005" of the thread, X goes fully in. If not, X backs out while Z slows down, and the same cut starts again. After 5 tries the operation ends.
-3. **Keep cutting or abort.** This is checked from point 2 to the end of the thread. If Z gets more than 0.001" off, X backs out first, with Z still following the spindle. Then Z slows down and the operation ends.
+2. **Go in or try again.** If Z is within 0.013 mm (0.0005") of the thread, X goes fully in. If not, X backs out while Z slows down, and the same cut starts again. After 5 tries the operation ends.
+3. **Keep cutting or abort.** This is checked from point 2 to the end of the thread. If Z gets more than 0.025 mm (0.001") off, X backs out first, with Z still following the spindle. Then Z slows down and the operation ends.
 
 ## Workflow
 
@@ -52,7 +52,7 @@ If the thread is too tight, see [Fitting a thread](#fitting-a-thread).
 
 Both the bar and the line show where Z is, not time.
 
-The lead-in and the gutter are to scale for one example: a 2 mm pitch at 300 RPM, 1.2 mm deep, with the default `Machine Config`. The thread between them is shortened. At another speed, pitch or acceleration the proportions are different.
+The lead-in and the gutter are to scale for one example: a 2 mm (0.079") pitch at 300 RPM, 1.2 mm (0.047") deep, with the default `Machine Config`. The thread between them is shortened. At another speed, pitch or acceleration the proportions are different.
 
 A left-hand thread is the mirror image: it starts at the left and Z moves right. For an internal thread X moves the other way, from the bore into the wall.
 
@@ -70,13 +70,13 @@ If the lead-in is too short for step 5, X goes fully in before Z sets off. Steps
 
 #### How much it needs
 
-These are examples with the default `Machine Config`. The first row is the picture. They include the 10% of extra spindle speed that the controller allows for.
+These are examples for a 2 mm (0.079") pitch, 1.2 mm (0.047") deep, with the default `Machine Config`. The first row is the picture. They include the 10% of extra spindle speed that the controller allows for.
 
-| Pitch, spindle speed, depth | Z speeds up | Sync | X goes in | **As in the picture** | **At least** |
+| Spindle speed | Z speeds up | Sync | X goes in | **As in the picture** | **At least** |
 |---|---|---|---|---|---|
-| 2 mm, 300 RPM, 1.2 mm | 0.7 mm | 1.2 mm | 1.9 mm | **3.8 mm** | **1.9 mm** |
-| 2 mm, 150 RPM, 1.2 mm | 0.1 mm | 0.6 mm | 0.9 mm | **1.7 mm** | **0.7 mm** |
-| 2 mm, 600 RPM, 1.2 mm | 2.9 mm | 2.4 mm | 3.7 mm | **9.1 mm** | **5.4 mm** |
+| 300 RPM | 0.7 mm (0.028") | 1.2 mm (0.047") | 1.9 mm (0.075") | **3.8 mm (0.150")** | **1.9 mm (0.075")** |
+| 150 RPM | 0.1 mm (0.004") | 0.6 mm (0.024") | 0.9 mm (0.035") | **1.7 mm (0.067")** | **0.7 mm (0.028")** |
+| 600 RPM | 2.9 mm (0.114") | 2.4 mm (0.094") | 3.7 mm (0.146") | **9.1 mm (0.358")** | **5.4 mm (0.213")** |
 
 *As in the picture* is enough for X to go in on the way. *At least* is without that. Below it, it doesn't cut at this speed.
 
@@ -91,7 +91,7 @@ These are examples with the default `Machine Config`. The first row is the pictu
 | Deeper pass, or larger `Safe retract distance` | | | Longer |
 | More `Backlash` of X | | | Longer |
 
-- Only the speed of Z counts for the first row: pitch × starts × spindle speed. Two starts of 2 mm need as much as one of 4 mm, or as 2 mm at twice the spindle speed.
+- Only the speed of Z counts for the first row: pitch × starts × spindle speed. Two starts of 2 mm (0.079") need as much as one of 4 mm (0.157"), or as one of 2 mm at twice the spindle speed.
 - The last passes are the deepest and need the most. The first passes can go in on the way, as in the picture, while the last ones go fully in before Z sets off.
 - `Manual speed` of Z is the limit for how fast it can follow at all.
 - An uneven spindle speed doesn't change the room that is planned, but makes it more likely that Z isn't on the thread at point 2 and tries again.
@@ -110,7 +110,7 @@ These are points 2 and 3 in the picture, and the steady speed of point 1.
 
 The last step of the setup shows a speed, such as `Max 2198 RPM`. **This is only what Z can do, not a speed to cut at.** It is the highest spindle speed at which Z can keep up with the thread and the lead-in is long enough, with 10% in hand. The controller doesn't know what your spindle, chuck, tool and material can take.
 
-For a fine thread the number can be surprisingly high, because Z hardly moves in a turn. With the default `Machine Config` and a lead-in of 10 mm, 32 TPI shows about 2200 RPM. For a coarse thread or many starts it can be the real limit.
+For a fine thread the number can be surprisingly high, because Z hardly moves in a turn. With the default `Machine Config` and a lead-in of 10 mm (0.394"), 32 TPI (0.79 mm) shows about 2200 RPM. For a coarse thread or many starts it can be the real limit.
 
 ### Thread length and gutter
 
@@ -118,7 +118,7 @@ For a fine thread the number can be surprisingly high, because Z hardly moves in
 
 **Without a length**, the thread goes on to the end stop. Z stops hard there, and only then X backs out.
 
-**The gutter has to be clear at full depth**, for example a groove. X usually takes longer to back out than Z takes to slow down. The gutter that the controller asks for is only enough for Z to slow down, so Z can be at its stop while the tool is still in the work. In the example of the picture it asks for 0.92 mm, but the tool is only out of the work 1.36 mm after the end of the thread, and fully backed out after 2.08 mm. The gutter in the picture is long enough for X to get out first.
+**The gutter has to be clear at full depth**, for example a groove. X usually takes longer to back out than Z takes to slow down. The gutter that the controller asks for is only enough for Z to slow down, so Z can be at its stop while the tool is still in the work. In the example of the picture it asks for 0.92 mm (0.036"), but the tool is only out of the work 1.36 mm (0.054") after the end of the thread, and fully backed out after 2.08 mm (0.082"). The gutter in the picture is long enough for X to get out first.
 
 Z never goes past its stops. If there is too little room:
 
@@ -133,7 +133,7 @@ The room needed grows with the spindle speed, the pitch and the number of starts
 
 ### X stops and retract
 
-Between cuts X backs out past the surface by `Safe retract distance` in the Web UI, 0.5 mm unless changed. In a bore, make sure that the back of the tool doesn't touch the other side.
+Between cuts X backs out past the surface by `Safe retract distance` in the Web UI, 0.5 mm (0.020") unless changed. In a bore, make sure that the back of the tool doesn't touch the other side.
 
 ### Passes
 
