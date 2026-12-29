@@ -541,7 +541,7 @@ It works like [automatic threading](docs/modes/thread.md) with a length, but cut
 
 X is at the depth of the pass before Z sets off. Z has to be within 0.0005" of the thread while X can still back out before the work. If it isn't, X backs out and the cut starts again, up to 5 times. If Z gets further than 0.001" off during the cut, X backs out first, then Z stops. `Lead-in 0.71+, best 0.95` in the last step of the setup means that it cuts, but a cut can take a few tries. A slower spindle, or more room at both ends, avoids that.
 
-Enter during the operation leaves the remaining starts at this depth and goes on to the next one. Pitch, starts and stops can't be changed while it runs. Stop backs X out before Z stops, see [stopping](docs/modes/thread.md#stopping).
+Enter during the operation leaves the remaining starts at this depth and goes on to the next one. Zero, pitch, starts and stops can't be changed while it runs. Stop backs X out before Z stops, see [stopping](docs/modes/thread.md#stopping).
 
 ### Automatic threading
 

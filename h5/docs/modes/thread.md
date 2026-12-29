@@ -7,7 +7,7 @@ Cuts a thread in several passes: external or internal, right-hand or left-hand, 
 This is one cut of a right-hand external thread: one trip of the tool along the thread. With one start, every pass is one cut. Read it from right to left. The bar at the top shows the behavior of Z. The line at the bottom is the path of the tool, where up is into the work. At the numbered points the controller decides whether to go on:
 
 1. **Set off.** Waits up to 3 seconds for a steady spindle speed. Then Z sets off at the spindle angle that puts it on the thread once it is up to speed.
-2. **Go in or try again.** If Z is within 0.013 mm (0.0005") of the thread, X goes fully in. If not, X backs out while Z slows down, and the same cut starts again. After 5 tries the operation ends.
+2. **Go on or try again.** This is the last place where X can still back out before the work. If Z is on the thread, within 0.013 mm (0.0005"), the cut goes on. If not, X backs out, Z stops, and the same cut starts again. After 5 tries it waits and [asks what to do](#on-thread-checks).
 3. **Keep cutting or abort.** This is checked from point 2 to the end of the thread. If Z gets more than 0.025 mm (0.001") off, X backs out first, with Z still following the spindle. Then Z slows down and the operation ends.
 
 ## Workflow
@@ -18,7 +18,7 @@ Pictures such as <img src="../images/buttons/go.png" alt="Go" title="Go" height=
 
 1. **Set the pitch**, for example `2mm` or `20tpi`. Positive cuts a right-hand thread from right to left. Negative cuts a left-hand thread from left to right.
 2. **Set Z 0.** Move the tool to the start of the thread. Press the Z position <img src="../images/buttons/z-position.png" alt="Z position" title="Z position" height="22" align="top"> / ⌨️`Z` to set the Z value at this point to 0. On the screen, press the number, not the blue Z, which turns the axis off.
-3. **Set the Z stops.** One goes before Z 0, with room for Z to get up to speed: the [lead-in](#lead-in). The other goes at the end of the thread or past it. Room past the thread, the [gutter](#thread-length-and-gutter), lets Z slow down gently. It can be short, and then Z slows down harder, or 0, and then Z stops hard at the stop. Z never goes past its stops.
+3. **Set the Z stops.** One goes before Z 0, with room for Z to get up to speed: the [lead-in](#lead-in). The other goes at the end of the thread or past it. Room past the thread, the [gutter](#thread-length-and-gutter), lets Z slow down gently. It can be short, and then Z slows down harder, or 0, and then Z stops hard at the stop. Z never goes past its stops. The tool can be at full depth at both of them, so nothing may be in its way there.
 4. **Set the X stops.** One goes at the surface of the work, the other at full depth. Between cuts X [backs out a little further](#x-stops-and-retract) than the surface.
 
 A [tapered thread](#tapered-threads) needs different stops.
@@ -44,7 +44,7 @@ The spindle should already be running at the speed for the cut. After you confir
 
 **Air cuts can't be skipped yet** when re-cutting an existing thread with one start, see [Skipping passes](#skipping-passes).
 
-If you move a stop while it runs, the new position is used from the next pass on. Pitch and starts can't be changed while it runs.
+Zero, the stops, pitch and starts can't be changed while it runs, and the handwheels and the joystick do nothing. It shows `Stop the job first`.
 
 If the thread is too tight, see [Fitting a thread](#fitting-a-thread).
 
@@ -62,45 +62,49 @@ A left-hand thread is the mirror image: it starts at the left and Z moves right.
 
 Every cut starts the same way, in the lead-in between the Z start stop and Z 0:
 
-1. **Line up.** With X clear, Z goes back to its start stop and takes up its backlash. X goes in to at most half the depth of this pass.
+1. **Line up.** With X clear, Z goes back to its start stop and takes up its backlash. X goes in to the depth of this pass.
 2. **Wait.** Z waits for a steady spindle speed, and then for the right spindle angle. This is point 1 in the diagram. The controller works out the angle for this start and for the speed that the spindle has now.
 3. **Z speeds up** (green). It starts moving and speeds up to the speed of the thread. It sets off a little early, because the thread catches up with it while it speeds up. The two meet when Z is up to speed.
-4. **Z/spindle sync** (yellow). Z now has the right speed, and should be on the thread. It can still be a little ahead or behind, for example if the spindle speed changed on the way. It corrects that by moving slightly faster or slower than the thread. The controller plans room for this, and Z is often on the thread sooner. If Z isn't on the thread by point 2, X backs out and the cut starts again, see [on-thread checks](#on-thread-checks).
-5. **X goes fully in**, from point 2, to the depth of this pass. It is there before Z 0.
+4. **Z/spindle sync** (yellow). Z now has the right speed, and should be on the thread. It can still be a little ahead or behind, for example if the spindle speed changed on the way. It corrects that by moving slightly faster or slower than the thread.
+5. **Go on or turn back**, at point 2. If Z isn't on the thread by then, X backs out and the cut starts again, see [on-thread checks](#on-thread-checks).
 
-Steps 3 and 4 always have to fit in the lead-in, or it doesn't cut.
+![If Z is on the thread at the last place to turn back, the cut goes on. If not, X backs out before the work and the cut starts again](../images/thread-start.png)
 
-**If there is no room for step 5,** X goes to the depth of this pass before Z sets off, so that a shorter lead-in still works. The checks are the same: if Z won't be on the thread in time, X backs out before it reaches the work, and the cut starts again. With X already at depth it has further to go, so the controller has to decide earlier. For coarse threads or many starts the lead-in can be too short even for that. A missed start can then mark the edge of the work, and the operation ends instead of trying again. The last step of the setup warns about this with a message such as `Lead-in 0.80, needs 0.95`.
-
-![With enough lead-in X goes in on the way. With a short lead-in X is at depth before Z sets off](../images/thread-start.png)
+Point 2 isn't at a fixed place. The controller keeps working out, from where Z is and how fast it goes, whether X could still get out before the work. It decides at the last moment that it can.
 
 #### How much it needs
 
-These are examples for a 2 mm (0.079") pitch, 1.2 mm (0.047") deep, with the default `Machine Config`. The first row is the diagram. They include the 10% of extra spindle speed that the controller allows for.
+If the lead-in is short, the last step of the setup shows two numbers, such as `Lead-in 0.71+, best 0.95`:
 
-| Spindle speed | Z speeds up | Sync | X goes in | **As in the diagram** | **At least** |
+- **The first one is the least.** It is enough to speed up, to be on the thread for a moment, and to turn back. With less it doesn't cut.
+- **Best** has more room for the sync, so that Z is on the thread the first time.
+
+In between, it cuts, but Z may not get onto the thread every time. A cut can then take a few tries. In simulations, firmware without [hardware-timed motion](../../README.md#hardware-timed-motion) needed up to about 1.5 times the least.
+
+These are examples for a 2 mm (0.079") pitch, 1.2 mm (0.047") deep, with the default `Machine Config`. The first row is the diagram.
+
+| Spindle speed | Z speeds up | Sync | Turn back | **Best** | **Least** |
 |---|---|---|---|---|---|
-| 300 RPM | 0.7 mm (0.028") | 1.2 mm (0.047") | 1.9 mm (0.075") | **3.8 mm (0.150")** | **1.9 mm (0.075")** |
-| 150 RPM | 0.1 mm (0.004") | 0.6 mm (0.024") | 0.9 mm (0.035") | **1.7 mm (0.067")** | **0.7 mm (0.028")** |
-| 600 RPM | 2.9 mm (0.114") | 2.4 mm (0.094") | 3.7 mm (0.146") | **9.1 mm (0.358")** | **5.4 mm (0.213")** |
+| 300 RPM | 0.66 mm (0.026") | 1.19 mm (0.047") | 0.92 mm (0.036") | **2.77 mm (0.109")** | **1.87 mm (0.074")** |
+| 150 RPM | 0.09 mm (0.004") | 0.59 mm (0.023") | 0.24 mm (0.009") | **0.92 mm (0.036")** | **0.59 mm (0.023")** |
+| 600 RPM | 2.92 mm (0.115") | 2.38 mm (0.094") | 2.95 mm (0.116") | **8.25 mm (0.325")** | **5.81 mm (0.229")** |
 
-*As in the diagram* is enough for X to go in on the way. *At least* is without that. Below it, it doesn't cut at this speed.
+The first three add up to the best lead-in. They include 10% of extra spindle speed.
 
 #### What changes it
 
-| Factor | Z speeds up | Sync | X goes in |
+| Factor | Z speeds up | Sync | Turn back |
 |---|---|---|---|
 | Faster spindle, larger pitch or more starts | Much longer, about with the square of the speed | Longer | Longer |
-| Higher `Acceleration` of Z | Shorter | | |
-| Higher `Start speed` of Z | Shorter | | |
-| Higher `Acceleration` of X | | | Shorter |
-| Deeper pass, or larger `Safe retract distance` | | | Longer |
-| More `Backlash` of X | | | Longer |
+| Higher `Acceleration` of Z | Shorter | | Shorter |
+| Higher `Start speed` of Z | Shorter | | Shorter |
+| Higher `Acceleration` of X | | | Shorter for coarse threads |
+| Deeper pass, or more `Backlash` of X | | | Longer for coarse threads |
 
 - Only the speed of Z counts for the first row: pitch × starts × spindle speed. Two starts of 2 mm (0.079") need as much as one of 4 mm (0.157"), or as one of 2 mm at twice the spindle speed.
-- The last passes are the deepest and need the most. The first passes can go in on the way, as in the diagram, while the last ones go fully in before Z sets off.
+- To turn back, X has to be out of the work, or Z has to stop before it. At low Z speeds Z stops so soon that X doesn't matter. For coarse threads or many starts X needs longer, and then the deepest passes need the most room.
 - `Manual speed` of Z is the limit for how fast it can follow at all.
-- An uneven spindle speed doesn't change the room that is planned, but makes it more likely that Z isn't on the thread at point 2 and tries again.
+- An uneven spindle speed doesn't change these numbers, but makes it more likely that Z isn't on the thread at point 2 and tries again.
 
 **If the lead-in is too short,** slow the spindle down first. That helps every part of it. Otherwise move the start stop further from Z 0. Only raise `Acceleration` or `Start speed` if the motors don't lose steps with it.
 
@@ -109,12 +113,21 @@ These are examples for a 2 mm (0.079") pitch, 1.2 mm (0.047") deep, with the def
 These are points 2 and 3 in the diagram, and the steady speed of point 1.
 
 - Steady means that the speed changes by no more than about 2.5% within a turn. Some lathes never get there, so after 3 seconds Z sets off anyway. Points 2 and 3 still protect the thread.
-- Below 30 RPM points 2 and 3 are not checked, so that the spindle can be turned by hand. If the spindle gets faster than that during a cut, they are checked from then on.
+- At point 2, Z has to have been on the thread for a moment, 10 ms, so that crossing it doesn't count.
+- After 5 missed starts Z waits at the start stop with X clear. It shows `Lower RPM, add lead-in, or Go to retry`, or `Missed the start 5 times. Go to retry` if the lead-in is long enough. Press Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter` to try the same cut again, 5 more times. A slower spindle is used right away. For more lead-in, press Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc`, move the start stop, and start again.
+- If the spindle speed jumps after point 2 and Z loses the thread before Z 0, X may not be out in time.
 - Both limits are wider if the encoder or the steps of Z are too coarse for them.
+
+### Turning the spindle by hand
+
+Below 30 RPM points 2 and 3 are not checked, so that the spindle can be turned by hand, with pauses. For example, to pick up an existing thread.
+
+- If the spindle turns backwards during a cut, Z goes back along the thread with it, as far as where it set off, and forwards again.
+- If the spindle gets faster than 30 RPM during a cut, the checks start. If the tool isn't at the thread yet, the cut starts again.
 
 ### Max RPM
 
-The last step of the setup shows a speed, such as `Max 2198 RPM`. **This is only what Z can do, not a speed to cut at.** It is the highest spindle speed at which Z can keep up with the thread and the lead-in is long enough, with 10% in hand. The controller doesn't know what your spindle, chuck, tool and material can take.
+The last step of the setup shows a speed, such as `Max 2198 RPM`. **This is only what Z can do, not a speed to cut at.** It is the highest spindle speed at which Z can keep up with the thread, with 10% in hand, and the lead-in is at least the [least](#how-much-it-needs). At that speed a cut can take a few tries. The controller doesn't know what your spindle, chuck, tool and material can take.
 
 For a fine thread the number can be surprisingly high, because Z hardly moves in a turn. With the default `Machine Config` and a lead-in of 10 mm (0.394"), 32 TPI (0.79 mm) shows about 2200 RPM. For a coarse thread or many starts it can be the real limit.
 
@@ -149,8 +162,8 @@ Z never goes past its stops. If there is too little room at either end:
 | What is short | What happens |
 |---|---|
 | Gutter | It still cuts. Z slows down harder, or stops hard, as above |
-| Lead-in, a little | It still cuts. X goes to depth before Z sets off, see [lead-in](#lead-in) |
-| Lead-in, for this spindle speed | It doesn't cut. It shows `Slow the spindle down` and waits |
+| Lead-in, less than the best | It still cuts, but may take a few tries, see [how much it needs](#how-much-it-needs) |
+| Lead-in, less than the least for this spindle speed | It doesn't cut. It shows `Slow the spindle down` and waits |
 | Lead-in, for any speed | Setup refuses with `Not enough room before the thread` |
 
 The room needed grows with the spindle speed, the pitch and the number of starts. A slower spindle always needs less.
@@ -175,7 +188,7 @@ These are depths of X, measured on the radius.
 
 Spring passes come after those and repeat the full depth, to cut what the tool and the work sprang away. `Spring passes` in the Web UI's `Machine Config` sets the suggested number.
 
-**Several starts.** A pass is then one cut for each start, all at the same depth, before X goes deeper. If you move a stop while it runs, it is used from the next cut on, even in the middle of a pass.
+**Several starts.** A pass is then one cut for each start, all at the same depth, before X goes deeper.
 
 **Infeed angle.** Straight in, both edges of the tool cut. With an angle, the leading edge does most of the work:
 
@@ -192,6 +205,7 @@ Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="to
 | Straight, one start | Nothing. All passes are cut |
 | Straight, several starts | Finishes the current cut and leaves out the other starts at this depth. Then X goes to the depth of the next pass, beginning with the first start |
 | Tapered | X goes to the depth of the next pass at once, in the middle of the cut |
+| Straight, waiting after 5 missed starts | Tries the same cut again |
 
 **Re-cutting an existing thread with one start.** The first passes can be air cuts. Until Go can skip them, the way around it is to move the X start stop closer to full depth, so that the first pass is deeper. That has side effects:
 
@@ -205,7 +219,7 @@ Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="to
 
 **After pressing Stop, Z keeps moving until X is out.** Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc` during a cut backs X out first, with Z still on the thread. Then Z slows down, at the latest at its stop. This saves the thread and the tool.
 
-**To stop both axes at once**, press Stop again. On the touch screen, wait at least a second before the second press: quicker presses are taken for a held button and don't count. That leaves X where it is, which can be in the work. The manual move buttons also stop both at once.
+**To stop both axes at once**, press Stop again. On the touch screen, wait at least a second before the second press: quicker presses are taken for a held button and don't count. That leaves X where it is, which can be in the work. The manual move buttons, changing the mode, and switching the X or Z motor off also stop both at once.
 
 Don't rely on either in an emergency. Keep a physical switch within reach that cuts the power to the motors.
 
@@ -232,7 +246,7 @@ Setting the X stops:
 - Stop stops both axes at once, with X still in the work.
 - Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter` during a cut moves X to the depth of the next pass at once, in the middle of the cut.
 - The infeed angle isn't used.
-- If you move a stop while it runs, it is used at once, also in the middle of a cut.
+- Zero and the stops are not locked while it runs. If you move a stop, it is used at once, also in the middle of a cut. Stop first instead.
 
 ### Fitting a thread
 
@@ -250,12 +264,15 @@ Setting the X stops:
 | `Not enough room before the thread` | Move the start stop further from Z 0 |
 | `Hard stop at end` | No length was set |
 | `Gutter 0.24, needs 0.59` | Z has to slow down faster than its acceleration setting |
-| `Lead-in 0.80, needs 0.95` | There is room for Z to get onto the thread. But if it misses, X can't back out before the work, so the tool can mark the edge |
+| `Lead-in 0.71+, best 0.95` | The least and the best lead-in. The start stop is closer than the best, so a cut can take a few tries. `best` is left out if the line is too long |
 | `Waiting for spindle` | The spindle isn't turning forward yet |
 | `Waiting for a steady speed` | Point 1 in the diagram |
 | `Slow the spindle down` | Too fast for the lead-in, or for Z |
 | `Missed the start, trying again` | Point 2. X backed out before the work |
-| `Not on the thread in time` | Point 2, without another try. The operation has ended |
+| `Lower RPM, add lead-in, or Go to retry` | 5 missed starts, and the lead-in is shorter than the best. It waits for Go or Stop |
+| `Missed the start 5 times. Go to retry` | The same, but the lead-in is long enough. The spindle speed may be uneven |
+| `Not on the thread in time` | A missed start from which X could not back out before the work. The operation has ended |
 | `Lost the thread` | Point 3. The operation has ended |
+| `Stop the job first` | Zero, stops, pitch and starts can't be changed while it runs, and the handwheels and the joystick do nothing |
 
 Distances are in mm or inches. `Gutter` and `Lead-in` are for the speed the spindle turns at, and take turns if both are short.
