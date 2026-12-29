@@ -485,8 +485,10 @@ public:
     if (g.moving && axisOwners[i].follows && p.following && ratio * g.moveSteps > 0) {
       // Where it is by now. The new line meets it where it has got to the new speed, so that it
       // doesn't have to hurry or wait.
-      double less = p.feed * (1 - ratio / g.moveSteps);
-      by += lround(g.moveWay * (p.feed * 1e-6 * (micros() - p.observedUs) + less * fabs(less) / (2 * RMT_USABLE_ACCELERATION * a->acceleration)));
+      // Up to its start speed it can do that at once.
+      double speed = p.feed, feed = p.feed * ratio / g.moveSteps, start = a->speedStart;
+      double from = max(speed, start), to = max(feed, start), seconds = fabs(from - to) / (RMT_USABLE_ACCELERATION * a->acceleration);
+      by += lround(g.moveWay * (speed * 1e-6 * (micros() - p.observedUs) + ((from + to) / 2 - feed) * seconds));
     }
     a->pos = by;
   }
