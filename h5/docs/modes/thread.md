@@ -18,7 +18,7 @@ Pictures such as <img src="../images/buttons/go.png" alt="Go" title="Go" height=
 
 1. **Set the pitch**, for example `2mm` or `20tpi`. Positive cuts a right-hand thread from right to left. Negative cuts a left-hand thread from left to right.
 2. **Set Z 0.** Move the tool to the start of the thread. Press the Z position <img src="../images/buttons/z-position.png" alt="Z position" title="Z position" height="22" align="top"> / ⌨️`Z` to set the Z value at this point to 0. On the screen, press the number, not the blue Z, which turns the axis off.
-3. **Set the Z stops.** One goes before Z 0, with room for Z to get up to speed: the [lead-in](#lead-in). The other goes past the end of the thread, with room for Z to slow down: the [gutter](#thread-length-and-gutter). **The gutter has to be clear at full depth**, for example a groove. Z never goes past its stops.
+3. **Set the Z stops.** One goes before Z 0, with room for Z to get up to speed: the [lead-in](#lead-in). The other goes at the end of the thread or past it. Room past the thread, the [gutter](#thread-length-and-gutter), lets Z slow down gently. It can be short, and then Z slows down harder, or 0, and then Z stops hard at the stop. Z never goes past its stops.
 4. **Set the X stops.** One goes at the surface of the work, the other at full depth. Between cuts X [backs out a little further](#x-stops-and-retract) than the surface.
 
 A [tapered thread](#tapered-threads) needs different stops.
@@ -114,17 +114,23 @@ For a fine thread the number can be surprisingly high, because Z hardly moves in
 
 ### Thread length and gutter
 
-**With a length**, X starts to back out at the end of the thread, and Z slows down in the gutter before its end stop. This is easier on the lathe.
+The thread can end in a gutter, right at the Z end stop, or anywhere in between:
 
-**Without a length**, the thread goes on to the end stop. Z stops hard there, and only then X backs out.
+| End of the thread | Z | X |
+|---|---|---|
+| Length set, enough gutter | Slows down at its `Acceleration` setting | Backs out from the end of the thread. This is the picture |
+| Length set, short gutter | Slows down harder, the shorter the gutter is | Backs out from the end of the thread, but can still be in the work when Z stops |
+| No gutter, or no length set | Follows the spindle up to the end stop and stops hard there | Backs out after Z has stopped |
 
-**The gutter has to be clear at full depth**, for example a groove. X usually takes longer to back out than Z takes to slow down. The gutter that the controller asks for is only enough for Z to slow down, so Z can be at its stop while the tool is still in the work. In the example of the picture it asks for 0.92 mm (0.036"), but the tool is only out of the work 1.36 mm (0.054") after the end of the thread, and fully backed out after 2.08 mm (0.082"). The gutter in the picture is long enough for X to get out first.
+**A gutter is easier on the lathe.** With a hard stop at a high speed the motor of Z can lose steps. At or below its `Start speed` Z can stop at once anyway.
 
-Z never goes past its stops. If there is too little room:
+**If Z stops while the tool is still in the work**, the tool cuts a ring there until X is out. That is fine in a groove, or where a ring at the end of the thread doesn't matter. X usually takes longer to back out than Z takes to slow down, so this can happen even when the controller doesn't say that the gutter is short. In the example of the picture it asks for 0.92 mm (0.036"), but the tool is only out of the work 1.36 mm (0.054") after the end of the thread, and fully backed out after 2.08 mm (0.082"). The gutter in the picture is long enough for X to get out first.
+
+Z never goes past its stops. If there is too little room at either end:
 
 | What is short | What happens |
 |---|---|
-| Gutter | Z slows down faster than its acceleration setting. It still stops at the stop |
+| Gutter | It still cuts. Z slows down harder, or stops hard, as above |
 | Lead-in, a little | X goes fully in before Z sets off. If Z then misses the thread, X may not get out before the work. In that case the operation ends instead of trying again |
 | Lead-in, for this spindle speed | It doesn't cut. It shows `Slow the spindle down` and waits |
 | Lead-in, for any speed | Setup refuses with `Not enough room before the thread` |
