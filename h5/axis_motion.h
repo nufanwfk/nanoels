@@ -40,10 +40,18 @@ bool axisGoTo(Axis* a, long pos);
 // axisGoTo() and axisFollow(). If it can't stop in time, or has to turn around, it slows down
 // first and then comes back. It never goes past where it was going before.
 bool axisMoveTo(Axis* a, long pos, long speed = 0);
-// Keep to another axis, from where that axis really is: a moves ratio steps for each step of lead,
-// from where both are now. Goes back with it too. It ends with axisSlowToStop(), at once if
-// lead stands still. Limit the speed of lead to what a can follow.
-bool axisFollowAxis(Axis* a, const Axis* lead, double ratio);
+// These three are for a path that the caller works out. Ask in every loop, with whatever is right then. It
+// ends when the asking stops. They go both ways, and keep up as well as they can.
+// Along the spindle: at pos when it is at spindlePosAvg, and with steps for each count from there. For a
+// curve, that changes from loop to loop. Within low and high.
+bool axisFollowCurve(Axis* a, long low, long high, double pos, double steps);
+// Keep to another axis, from where that one really is: steps for each step of lead, and at offset when lead
+// is at 0. So a taper stays right if lead comes late.
+bool axisFollowAxis(Axis* a, const Axis* lead, long low, long high, double steps, double offset);
+// Go along with a position that the caller moves, up to end, which it reaches exactly. That may change its
+// speed by the start speed at once, and by the acceleration in between. Positions are
+// Axis::pos + Axis::originPos, speed and acceleration are in steps with a sign.
+bool axisGuide(Axis* a, long end, double at, float speed, float acceleration);
 // Follows until it has to slow down to stop at end.
 bool axisFollow(Axis* a, long end, const SpindleLine& line);
 // Slow down as fast as the axis can and stop, at the latest at the end of the request.
@@ -55,7 +63,7 @@ AxisReport axisReport(const Axis* a);
 long spindleModulo(long value);
 bool stepToContinuous(Axis* a, long newPos);
 
-enum AxisRequest { AXIS_NONE, AXIS_GO_TO, AXIS_FOLLOW, AXIS_SLOW, AXIS_MOVE_TO, AXIS_FOLLOW_AXIS };
+enum AxisRequest { AXIS_NONE, AXIS_GO_TO, AXIS_FOLLOW, AXIS_SLOW, AXIS_MOVE_TO };
 
 struct AxisMotion {
   AxisRequest request;
@@ -74,9 +82,6 @@ struct AxisMotion {
   long topSpeed;    // Of axisMoveTo().
   bool turning;     // It slows down to a stop at stopAt first.
   long stopAt;
-  const Axis* lead; // Of axisFollowAxis().
-  long leadStart;
-  double ratio;
 };
 const unsigned long AXIS_SPEED_US = 4000; // Measured over this time.
 AxisMotion axisMotions[3];
@@ -176,15 +181,23 @@ bool axisMoveTo(Axis* a, long pos, long speed) {
   return true;
 }
 
-bool axisFollowAxis(Axis* a, const Axis* lead, double ratio) {
-  AxisMotion* m = axisMotion(a);
-  if (m->request != AXIS_NONE || a == lead || a->movingManually || a->disabled || a->pendingPos != 0) return false;
-  m->start = a->pos;
-  m->lead = lead;
-  m->leadStart = lead->pos;
-  m->ratio = ratio;
-  m->request = AXIS_FOLLOW_AXIS;
-  return true;
+// Straight to where it belongs now, as the modes do.
+bool stepAxisTo(Axis* a, long low, long high, double pos) {
+  if (axisMotion(a)->request != AXIS_NONE || a->movingManually || low > high) return false;
+  a->speedMax = LONG_MAX;
+  return stepToContinuous(a, lround(max(double(low), min(double(high), pos))));
+}
+
+bool axisFollowCurve(Axis* a, long low, long high, double pos, double steps) {
+  return stepAxisTo(a, low, high, pos);
+}
+
+bool axisFollowAxis(Axis* a, const Axis* lead, long low, long high, double steps, double offset) {
+  return a != lead && stepAxisTo(a, low, high, offset + lead->pos * steps);
+}
+
+bool axisGuide(Axis* a, long end, double at, float speed, float acceleration) {
+  return stepAxisTo(a, LONG_MIN, LONG_MAX, at - a->originPos);
 }
 
 bool axisFollow(Axis* a, long end, const SpindleLine& line) {
@@ -212,13 +225,6 @@ void axisSlowToStop(Axis* a) {
   AxisMotion* m = axisMotion(a);
   if (m->request == AXIS_FOLLOW && m->countsAvg < 0 && a->pendingPos == 0) {
     finishAxisMotion(a); // Hasn't started, or is back at the start.
-    return;
-  }
-  if (m->request == AXIS_FOLLOW_AXIS) {
-    // Up to where the lead is now.
-    long pos = m->start + lround((m->lead->pos - m->leadStart) * m->ratio);
-    if (a->pos == pos && a->pendingPos == 0) finishAxisMotion(a);
-    else brakeAxis(a, pos, axisSpeedNow(a));
     return;
   }
   if (m->request == AXIS_MOVE_TO) {
@@ -296,11 +302,6 @@ void serviceAxisMotion(Axis* a) {
       bool brakes = !isinf(axisBraking(a));
       if (brakes && forward && m->reached > 0 && labs(m->end - a->pos) <= stepsToStop(a, speed)) brakeAxis(a, m->end, speed);
     }
-  } else if (m->request == AXIS_FOLLOW_AXIS) {
-    long pos = m->start + lround((m->lead->pos - m->leadStart) * m->ratio);
-    a->speedMax = LONG_MAX;
-    if (a->pos != pos) stepToContinuous(a, pos);
-    return;
   } else if (m->request == AXIS_MOVE_TO) {
     if (m->turning) {
       a->speedMax = min(a->speedMax, speedToStopIn(a, labs(m->stopAt - a->pos)));
