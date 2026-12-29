@@ -861,6 +861,6 @@ String threadGoText() {
   if (gutter && leadIn) gutter = threadGoTurn();
   if (gutter && hardStop) return text + ". Hard stop at end";
   if (gutter) return text + ". " + threadShortage("Gutter", threadEndRoom(), threadRunOut(feed));
-  if (leadIn) return text + ". " + threadShortage("Short lead-in", room, enough);
+  if (leadIn) return text + ". " + threadShortage("Lead-in", room, enough);
   return text;
 }
