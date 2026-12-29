@@ -15,7 +15,7 @@ A box is checked when nothing in it uses `stepTo()`, `stepToContinuous()`, `step
 - [ ] X in a tapered THREAD, and CONE: built, passed on the bench boards (2026-12-29). X follows the steps that
       Z made, with `axisFollowAxis()`
 - [ ] CUT, SLOT, GEAR and XGEAR: built, passed on the bench boards.
-- [ ] ELLIPSE: built, **only run in a desktop model**. Each axis follows the spindle along a straight line that
+- [ ] ELLIPSE: built, passed on the bench boards. Each axis follows the spindle along a straight line that
       is replaced when it is half a step off the curve, `axisFollowCurve()`
 - [ ] ASYNC: built, passed on the bench boards. It has a ramp now, and ends at the manual speed
 - [ ] Y mode, steps from a timer
@@ -55,7 +55,7 @@ without this branch and with the hardware when both are merged. Keep it that way
 - [x] `axisFollowAxis()`, `axisFollowCurve()` and `axisGuide()`, for tapers, curves and paths that the caller works
       out. Asked in every loop. `axis-motion` has the same ones for the old stepping
 - [x] `path_motion.h`, for G-code. `loop()` works out where the path is, and `axisGuide()` makes Z and X go along.
-      **Only run in a desktop model.** At a sharp corner they are up to some 0.01 mm off the path
+      Passed on the bench boards. At a sharp corner they are up to some 0.01 mm off the path
 - [ ] The Y axis. Only Z and X have an owner in `axisOwnerIndex()`. Each axis also needs one of
       the four pulse counters to count its real steps. The spindle, Z, X and the Z handwheel use
       all four
