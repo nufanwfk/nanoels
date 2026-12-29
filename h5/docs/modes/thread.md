@@ -1,6 +1,6 @@
 # THREAD: automatic threading
 
-Cuts a thread in several passes: external or internal, right-hand or left-hand, with one or more starts, straight or tapered.
+Cuts a thread in several passes: external or internal, right-hand or left-hand, with one or more starts, straight or tapered. To cut both hands over each other, see [DIAMOND](diamond.md).
 
 **It is made to never cut a straight thread off pitch.** The controller keeps track of where Z is on the thread, from the spindle angle, during the whole cut:
 

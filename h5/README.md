@@ -528,20 +528,7 @@ The Web UI setting `Slot left reduction` defaults to 0. For blind slots, increas
 
 ### Diamond threading
 
-DIAMOND cuts a right-hand and a left-hand thread over each other, for any pitch and number of starts. The spindle keeps turning one way and the tool cuts in both directions, so use a tool that can. Taper is not supported.
-
-It works like [automatic threading](docs/modes/thread.md) with a length, but cuts the other hand on the way back. Once X is out at the end of the thread, Z goes to its stop at the manual speed, if that is faster than following the spindle there. The tool speeds up, slows down and stays at depth beyond both ends of the thread, so **both ends need clear room at full depth, for example gutters**.
-
-1. Set the pitch. Positive starts at the right end of the thread, negative at the left. Lead is pitch times starts.
-2. Press Z0 with the tool at the start of the thread.
-3. Set the Z stops at the far ends of the clear room.
-4. Set the X stops: one at the surface of the work, the other at full depth. Between cuts X backs out past the first one by `Safe retract distance`.
-5. Select DIAMOND, press Enter and answer the questions: number of passes, external/internal (Left/Right) and starts (Plus/Minus), and thread length. Type the length (`1000` is 1.000 mm or 1.000 inch) or jog to the end of the thread and press Enter.
-6. The last step shows the distance to the starting position and the highest spindle speed that fits the clear room. Press Enter to start.
-
-X is at the depth of the pass before Z sets off. Z has to be within 0.0005" of the thread while X can still back out before the work. If it isn't, X backs out and the cut starts again, up to 5 times. If Z gets further than 0.001" off during the cut, X backs out first, then Z stops. `Lead-in 0.71+, best 0.95` in the last step of the setup means that it cuts, but a cut can take a few tries. A slower spindle, or more room at both ends, avoids that.
-
-Enter during the operation leaves the remaining starts at this depth and goes on to the next one. Zero, pitch, starts and stops can't be changed while it runs. Stop backs X out before Z stops, see [stopping](docs/modes/thread.md#stopping).
+DIAMOND cuts a right-hand and a left-hand thread over each other, in both directions of Z. See [DIAMOND](docs/modes/diamond.md).
 
 ### Automatic threading
 
