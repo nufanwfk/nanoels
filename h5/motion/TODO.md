@@ -21,8 +21,9 @@ A box is checked when nothing in it uses `stepTo()`, `stepToContinuous()`, `step
 - [ ] Y mode, steps from a timer
 - [ ] Joystick mode: its feed is built, passed on the bench boards with the directions from a script.
       An axis that changes direction slows down first; the original stops it dead
-- [ ] G-code: G0 and G1, and G32. The `gcode` branch makes G0 to G3 with `path_motion.h`, which is built
-      here, so with both merged only G32 still steps the old way. In this branch alone all of it does
+- [ ] G-code. All of it in the `gcode` branch, G32 too, only uses `path_motion.h` and `axis_motion.h`, so with
+      both merged it runs on the hardware: built, **only run in a desktop model**. In this branch alone it is
+      still the old G-code, which steps the old way. Merge `gcode` before the old stepping is removed
 - [ ] Jogging with the arrows, handwheels, and distances typed on the keypad, for Z and X: built, passed on
       the bench boards, also with GEAR on. They end where the original ends. When a button is released
       it slows down over what is left, so harder than the acceleration setting if that is short; the
@@ -51,8 +52,8 @@ without this branch and with the hardware when both are merged. Keep it that way
       time, it slows down and starts another move
 - [x] `axisFollowGears()`: along the spindle both ways from wherever the axis is, between two stops.
       Asked in every loop, as the original does. It isn't in `axis-motion`
-- [x] `axisFollowAxis()`, Z and X in proportion, for CONE and tapered threads. It is asked for in every
-      loop here. The one in `axis-motion` is asked for once, and nothing uses it
+- [x] `axisFollowAxis()`, `axisFollowCurve()` and `axisGuide()`, for tapers, curves and paths that the caller works
+      out. Asked in every loop. `axis-motion` has the same ones for the old stepping
 - [x] `path_motion.h`, for G-code. `loop()` works out where the path is, and `axisGuide()` makes Z and X go along.
       **Only run in a desktop model.** At a sharp corner they are up to some 0.01 mm off the path
 - [ ] The Y axis. Only Z and X have an owner in `axisOwnerIndex()`. Each axis also needs one of
