@@ -70,6 +70,8 @@ Every cut starts the same way, in the lead-in between the Z start stop and Z 0:
 
 If the lead-in is too short for step 5, X goes to the depth of this pass before Z sets off. Steps 3 and 4 always have to fit, or it doesn't cut.
 
+![With enough lead-in X goes in on the way. With a short lead-in X is at depth before Z sets off](../images/thread-start.png)
+
 #### How much it needs
 
 These are examples for a 2 mm (0.079") pitch, 1.2 mm (0.047") deep, with the default `Machine Config`. The first row is the diagram. They include the 10% of extra spindle speed that the controller allows for.
@@ -128,6 +130,8 @@ The length is measured from Z 0. When setup asks for it, there are three ways to
 
 The thread can end in a gutter, right at the Z end stop, or anywhere in between:
 
+![Three ways for a cut to end: enough gutter, a short gutter, and a hard stop](../images/thread-end.png)
+
 | End of the thread | Z | X |
 |---|---|---|
 | Length set, enough gutter | Slows down at its `Acceleration` setting | Backs out from the end of the thread. This is the diagram |
@@ -171,7 +175,11 @@ Spring passes come after those and repeat the full depth, to cut what the tool a
 
 **Several starts.** A pass is then one cut for each start, all at the same depth, before X goes deeper. If you move a stop while it runs, it is used from the next cut on, even in the middle of a pass.
 
-**Infeed angle.** With `Thread infeed angle` in the Web UI's `Machine Config`, the leading edge of the tool does most of the cutting. Each pass then also moves the tool a little further along Z. The last pass is where it would be without the angle, so the size and position of the thread don't change. Use a little less than half the angle of the tool, such as 29 degrees for a 60 degree tool or 19 for 40 degrees. `0` feeds straight in. Don't change it in the middle of a thread.
+**Infeed angle.** Straight in, both edges of the tool cut. With an angle, the leading edge does most of the work:
+
+![Cross-section of a groove cut in 4 passes, straight in and with an infeed angle](../images/thread-passes.png)
+
+With `Thread infeed angle` in the Web UI's `Machine Config`, each pass also moves the tool a little further along Z. The last pass is where it would be without the angle, so the size and position of the thread don't change. Use a little less than half the angle of the tool, such as 29 degrees for a 60 degree tool or 19 for 40 degrees. `0` feeds straight in. Don't change it in the middle of a thread.
 
 ### Skipping passes
 
@@ -191,6 +199,8 @@ Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="to
 
 ### Stopping
 
+![Stop pressed once backs X out first. Stop pressed twice stops both axes at once](../images/thread-stop.png)
+
 **After pressing Stop, Z keeps moving until X is out.** Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc` during a cut backs X out first, with Z still on the thread. Then Z slows down, at the latest at its stop. This saves the thread and the tool.
 
 **To stop both axes at once**, press Stop again. On the touch screen, wait at least a second before the second press: quicker presses are taken for a held button and don't count. That leaves X where it is, which can be in the work. The manual move buttons also stop both at once.
@@ -203,6 +213,8 @@ Enter the cone ratio during setup, calculated [as for CONE](../../README.md#cone
 
 - **Positive:** an external thread gets thicker towards the chuck, an internal one gets narrower.
 - **Negative:** the other way around, for example for a pipe thread in the middle of a part that is cut off later.
+
+![Path of the tool and the stops for a positive and a negative cone ratio](../images/thread-taper.png)
 
 Setting the X stops:
 
