@@ -14,7 +14,7 @@ Cuts a thread in several passes: external or internal, right-hand or left-hand, 
 - [Fitting a thread](#fitting-a-thread)
 - [Messages](#messages)
 
-Names like 🖥️`mPlay` and ⌨️`Enter` are [buttons on the screen and keys](../../README.md#convention-for-referring-to-screen-or-keyboard-buttons-in-this-manual).
+Pictures such as <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> are buttons on the touch screen, as they look in the default layout. Names after ⌨️, such as ⌨️`Enter`, are the same buttons on the keyboard.
 
 ## One cut
 
@@ -89,7 +89,7 @@ For a fine thread the number can be surprisingly high, because Z hardly moves in
 ## Before you start
 
 1. Set the pitch, for example `2mm` or `20tpi`. Positive cuts a right-hand thread from right to left. Negative cuts a left-hand thread from left to right.
-2. Move the tool to the start of the thread and press 🖥️`tZ` / ⌨️`Z`. **A straight thread starts at Z 0.**
+2. Move the tool to the start of the thread and press the Z position <img src="../images/buttons/z-position.png" alt="Z position" title="Z position" height="22" align="top"> / ⌨️`Z`. On the screen that is the number, not the blue Z, which turns the axis off. **A straight thread starts at Z 0.**
 3. Set both Z stops. The start stop has to be far enough before Z 0 for Z to get up to speed. The other one is the furthest that Z may go.
 4. Set both X stops: one at the surface of the work, the other at full depth.
 
@@ -97,13 +97,13 @@ For a fine thread the number can be surprisingly high, because Z hardly moves in
 
 ## Setup
 
-Press 🖥️`bMode` until `THREAD` is shown, or ⌨️`F6`. Then press 🖥️`mPlay` / ⌨️`Enter` to start the setup and to confirm each step:
+Press the blue mode button <img src="../images/buttons/mode.png" alt="Mode" title="Mode" height="22" align="top">, which shows the current mode, and choose `THREAD`. On the keyboard that is ⌨️`F6`. Then press Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter` to start the setup and to confirm each step:
 
 | Step | What to enter |
 |---|---|
-| Passes | Type a number or use 🖥️`mPlus`/`mMinus` / ⌨️`+`/`-` |
+| Passes | Type a number or use <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-` |
 | Spring passes | The same way. `0` for none. `Spring passes` in the Web UI's `Machine Config` sets the suggested number |
-| External or internal, and starts | 🖥️`m6`/`m7` / ⌨️`Left`/`Right` changes between external and internal. 🖥️`mPlus`/`mMinus` / ⌨️`+`/`-` changes the number of starts |
+| External or internal, and starts | <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right` changes between external and internal. <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-` changes the number of starts |
 | Cone ratio | Only for a [tapered thread](#tapered-threads). Otherwise just confirm |
 | Thread length | Optional, see [below](#thread-length-and-room-for-z). Not asked for tapered threads |
 | `Go?` | Shows the [highest spindle speed for Z](#max-rpm), and what is short |
@@ -141,13 +141,13 @@ The room needed grows with the spindle speed, the pitch and the number of starts
 
 ## While it runs
 
-- 🖥️`mPlay` / ⌨️`Enter` skips to the next pass. The starts that are left at this depth are not cut.
+- Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter` skips to the next pass. The starts that are left at this depth are not cut.
 - New stops are used from the next cut on.
 - Pitch and starts can't be changed.
 
 ## Stopping
 
-**After pressing Stop, Z keeps moving until X is out.** 🖥️`mStop` / ⌨️`Esc` during a cut backs X out first, with Z still on the thread. Then Z slows down, at the latest at its stop. This saves the thread and the tool.
+**After pressing Stop, Z keeps moving until X is out.** Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc` during a cut backs X out first, with Z still on the thread. Then Z slows down, at the latest at its stop. This saves the thread and the tool.
 
 **To stop both axes at once**, press Stop again. That leaves X where it is, which can be in the work. The manual move buttons also stop both at once.
 
@@ -155,7 +155,7 @@ Don't rely on either in an emergency. Keep a physical switch within reach that c
 
 ## Tapered threads
 
-Enter the cone ratio during setup, calculated [as for CONE](../../README.md#cone). After typing it, 🖥️`m6`/`m7` / ⌨️`Left`/`Right` changes its sign:
+Enter the cone ratio during setup, calculated [as for CONE](../../README.md#cone). After typing it, <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right` changes its sign:
 
 - **Positive:** an external thread gets thicker towards the chuck, an internal one gets narrower.
 - **Negative:** the other way around, for example for a pipe thread in the middle of a part that is cut off later.
