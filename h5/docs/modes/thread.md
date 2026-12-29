@@ -54,7 +54,7 @@ The spindle should already be running at the speed for the cut. After you confir
 
 Zero, the stops, pitch and starts can't be changed while it runs, and the handwheels and the joystick do nothing. It shows `Stop the job first`.
 
-If the thread is too tight, see [Fitting a thread](#fitting-a-thread).
+If the thread is too tight, or to continue a thread that is already there, see [Fitting a thread / spindle offset](#fitting-a-thread--spindle-offset).
 
 ## Details
 
@@ -128,7 +128,7 @@ These are points 2 and 3 in the diagram, and the steady speed of point 1.
 
 ### Turning the spindle by hand
 
-Below 30 RPM points 2 and 3 are not checked, so that the spindle can be turned by hand, with pauses. For example, to pick up an existing thread.
+Below 30 RPM points 2 and 3 are not checked, so that the spindle can be turned by hand, with pauses. For example, to [pick up an existing thread](#picking-up-a-thread).
 
 - If the spindle turns backwards during a cut, Z goes back along the thread with it, as far as where it set off, and forwards again.
 - If the spindle gets faster than 30 RPM during a cut, the checks start. If the tool isn't at the thread yet, the cut starts again.
@@ -258,11 +258,16 @@ Setting the X stops:
 - The infeed angle isn't used.
 - Zero and the stops are not locked while it runs. If you move a stop, it is used at once, also in the middle of a cut. Stop first instead.
 
-### Fitting a thread
+### Fitting a thread / spindle offset
 
-If a thread is too tight, `Thread offset` can make its groove wider without cutting deeper. It cuts the next threads a little to the side, so that one side of the groove is cut away.
+`Thread offset` in the Web UI cuts the next threads a little to the side. It has two uses:
+
+- **Fitting a thread** that is too tight. The groove gets wider without cutting deeper, because one side of it is cut away.
+- **[Picking up a thread](#picking-up-a-thread)** that is already there, for example to repair it or after the part was taken out of the chuck.
 
 ![The groove gets wider, the path of the tool stays the same, and Z sets off at another spindle angle](../images/thread-offset.png)
+
+To fit a thread:
 
 1. Stop the operation. In the Web UI, open `Thread offset` under `Stops and Axes`.
 2. Enter a small distance, for example 0.05 mm (0.002"), and press `Set`. Positive cuts away the side towards the spindle, negative the other side.
@@ -273,7 +278,20 @@ If a thread is too tight, `Thread offset` can make its groove wider without cutt
 
 **You enter a distance along Z, but it changes the spindle angle at which Z sets off.** The controller converts it: offset ÷ lead × 360°, where the lead is pitch × starts. In the diagram, 0.25 mm (0.010") for a 2 mm (0.079") pitch is 45°. Z 0, the stops, the thread length and the path of the tool don't change, however large the offset is. So it never needs more room, and the cut starts and ends at the same places.
 
-The offset has to be less than the pitch.
+The offset has to be less than the pitch. That is enough to reach every position on a thread.
+
+#### Picking up a thread
+
+The offset can also line up the tool with a thread that is already there:
+
+1. Set the same pitch and number of starts as the thread, and Z 0 and the Z stops as usual. Set both X stops so that the tool stays clear of the work, a little above the thread.
+2. Start the operation, and [turn the spindle by hand](#turning-the-spindle-by-hand) until the tool is above the thread. Z follows the spindle. End with a forward turn, so that the backlash of Z is taken up.
+3. Measure how far the tool is from the middle of the groove, along Z. Then press Stop.
+4. Enter that distance as the `Thread offset`: positive if the groove is closer to the spindle than the tool, negative if it is further away. If an offset was set already, add the two.
+5. Start again to check it, and repeat until the tool is in the middle of the groove.
+6. Set the X stops for the real depth, and cut the thread.
+
+If your lathe has a compound, you can line up the tool with that instead of the offset.
 
 ### Messages
 
