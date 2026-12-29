@@ -9,10 +9,12 @@ axes with `axis_motion.h`. The others still step from `loop()` or a timer.
 A box is checked when nothing in it uses `stepTo()`, `stepToContinuous()`, `stepToFinal()`,
 `pendingPos` or the timer any more, and it has been tried on a lathe.
 
-- [ ] TURN, FACE and THREAD, straight and tapered. All are `modeTurn()`
-- [ ] CUT
-- [ ] SLOT
-- [ ] GEAR and XGEAR
+- [ ] TURN, FACE and straight THREAD: built, **only run in a desktop model**. All are `modeTurn()`.
+      The spindle moves use `stepWithSpindle()`, the others `stepToFinal()`, which the hardware makes
+      when a mode calls it from `loop()`
+- [ ] X in a tapered THREAD. It still follows with `stepToContinuous()`, next to Z on the hardware
+- [ ] CUT, SLOT, GEAR and XGEAR: built, **only run in the model**. Jogging while GEAR is on waits until
+      the axis has left the gears, and then steps the old way. That hasn't been run at all
 - [ ] CONE
 - [ ] ELLIPSE
 - [ ] ASYNC, steps from a timer
@@ -38,7 +40,11 @@ without this branch and with the hardware when both are merged. Keep it that way
       still goes one way: at rest, and further along than the spindle, it ends, and the next one
       goes back. A spindle that stops or turns back during a cut isn't a fault any more. **Only run in
       a desktop model, see "Check"**
-- [ ] `axisMoveTo()`, which can change on the way, for ASYNC, jogs, the joystick and handwheels
+- [x] `axisMoveTo()`, which can change on the way. A new position or speed slows the move down and
+      starts another one. Good enough for the modes; jogs and handwheels need it smoother, and it can
+      only be asked from `loop()`
+- [x] `axisFollowGears()`: along the spindle both ways from wherever the axis is, between two stops.
+      Asked in every loop, as the original does. It isn't in `axis-motion`
 - [ ] `axisFollowAxis()`, Z and X in proportion, for CONE and tapered threads
 - [ ] `path_motion.h`, for G-code and ELLIPSE. Until then its steps come from `moveAxis()`
 - [ ] The Y axis. Only Z and X have an owner in `axisOwnerIndex()`. Each axis also needs one of
@@ -49,7 +55,7 @@ How the axes move is decided in `axis-motion`. This branch only makes the steps 
 
 ## Then remove
 
-- [ ] `moveAxis()`, `stepTo()`, `stepToContinuous()` and `stepToFinal()`
+- [ ] `moveAxis()` and `stepTo()`. `stepToFinal()` can stay as the name for a move of a mode
 - [ ] `onAsyncTimer()` and its timer
 - [ ] `pendingPos` and the rest of `Axis` that only the old stepping used
 - [ ] `isAxisOwned()` and the other checks that keep the two apart
@@ -60,6 +66,8 @@ How the axes move is decided in `axis-motion`. This branch only makes the steps 
 - [ ] On two bench boards, before a lathe: follow a spindle that is turned by hand, stops, and turns
       back, slowly and from full speed. No faults, all steps counted, and at rest within a few
       counts of the angle. The model has perfect timing, no late wakes and a clean encoder
+- [ ] A new pitch while GEAR or TURN is moving: the axis slows down, rests for some 15 ms, and catches up.
+      See if the mark on the part matters
 - [ ] After a sudden stop at speed Z needs its braking distance, and then comes back. The original stops
       dead instead, and can lose steps. Decide if that is right in a deep cut
 - [ ] `Step pulses` in the Machine Config on two bench boards: 10 + 4 us at 70000 steps/s, 5 + 5 us at
