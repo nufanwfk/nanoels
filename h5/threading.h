@@ -10,7 +10,8 @@
 // X goes to the depth of the pass before Z sets off. At the last place where X can still back out
 // before the work, Z has to be on the thread. If it isn't, for example because the spindle
 // changed speed during the run-up, X backs out, Z stops, and the cut starts again. With a
-// short lead-in there is less time to get onto the thread, so that can take a few tries.
+// short lead-in there is less time to get onto the thread, so that can take a few tries. More
+// lead-in is only suggested.
 // With less room at the end Z brakes harder there. Without a length it cuts from Z 0 to the
 // end stop.
 //
@@ -35,9 +36,9 @@ int getApproxRpm();
 void setIsOnFromLoop(bool on);
 void beep();
 
-const double THREAD_SYNC = 0.108;              // Seconds to get onto the thread after the run-up.
-const double THREAD_SYNC_LEAST = 0.03;         // The same if all goes well. Worth trying with a short lead-in.
+const double THREAD_SYNC = 0.108;              // Seconds to get onto the thread after the run-up. Only a suggestion.
 const unsigned long THREAD_JOINED_US = 10000;  // On the thread for this long, not just crossing it.
+const double THREAD_ABORT_SPARE = 0.01;        // Seconds before the last moment for X to get out before the work.
 const double THREAD_TOLERANCE_DU = 127;        // 0.0005" either side of the thread to go in, twice that in the cut.
 const double THREAD_USABLE_ACCELERATION = 0.8; // Keep the rest for following the spindle.
 const int THREAD_START_TRIES = 5;              // For one cut, if Z isn't on the thread in time.
@@ -261,7 +262,12 @@ double threadLeadIn(double feed, double xDeep, double sync) {
   return threadRampSteps(feed) + sync * feed + threadClearTravel(feed, xDeep) + 4;
 }
 
-// Enough for it every time. Z can be faster than the thread for a moment, to catch up.
+// With less, Z can't get up to speed, be on the thread and still turn back. It refuses only that.
+double threadLeastLeadIn(double feed, double xDeep) {
+  return threadLeadIn(feed, xDeep, THREAD_JOINED_US * 1e-6 + THREAD_ABORT_SPARE);
+}
+
+// Enough to get it right the first time. Z can be faster than the thread for a moment, to catch up.
 double threadFullLeadIn(double feed, double xDeep) {
   return threadLeadIn(1.1 * feed, xDeep, THREAD_SYNC);
 }
@@ -295,7 +301,7 @@ int threadMaxRpm(double startRoom, double lead, double xDeep) {
   while (low < high) {
     int rpm = (low + high + 1) / 2;
     double feed = 1.1 * rpm * lead / 60;
-    if (threadLeadIn(feed, xDeep, THREAD_SYNC_LEAST) <= startRoom) low = rpm;
+    if (threadLeastLeadIn(feed / 1.1, xDeep) <= startRoom) low = rpm;
     else high = rpm - 1;
   }
   return low;
@@ -528,7 +534,7 @@ bool launchThreadCut() {
   d.cutStart = max(0L, direction * (threadCutBegin() - d.launch));
   d.cutEnd = min(d.end, direction * (threadCutFinish() - d.launch));
   d.byHand = feed < THREAD_HAND_RPM * d.lead / 60;
-  double leadIn = d.byHand ? threadRunUp(1.1 * feed) : threadLeadIn(feed, threadXDeep(), THREAD_SYNC_LEAST);
+  double leadIn = d.byHand ? threadRunUp(1.1 * feed) : threadLeastLeadIn(feed, threadXDeep());
   if (feed > z.speedManualMove || leadIn > d.cutStart) {
     setThreadNote("Slow the spindle down");
     return false;
@@ -594,8 +600,8 @@ bool canClearThread(long travel, double spareSeconds) {
   return travel + spareSeconds * speed + threadClearTravel(speed, threadXDeep()) <= d.cutStart;
 }
 
-// Such as "Lead-in 0.80, needs 0.95", in mm or inches.
-String threadShortage(const char* what, double have, double needs);
+// In mm or inches.
+String threadRoundUp(double steps);
 
 // Z isn't on the thread, for example because the spindle changed speed during the run-up, or
 // the lead-in is short. If X can be clear before the work, nothing is lost and it can start again.
@@ -604,9 +610,9 @@ void missedThreadStart(const char* note, long travel) {
   d.tryAgain = canClearThread(travel, 0) && ++d.tries < THREAD_START_TRIES;
   double enough = threadFullLeadIn(d.launchFeed, threadXDeep());
   if (!d.tryAgain && !d.byHand && d.cutStart < enough) {
-    // Say what to change. A slower spindle needs less.
+    // Suggest what to change. A slower spindle needs less.
     static String text;
-    text = threadShortage("Slower, or lead-in", d.cutStart, enough);
+    text = "Slower, or try lead-in " + threadRoundUp(enough);
     threadNote = nullptr;
     note = text.c_str();
   }
@@ -647,7 +653,7 @@ bool watchThreadCut() {
     } else if (off && d.committed) {
       abortThreadCut("Lost the thread");
       return false;
-    } else if (!d.committed && (d.byHand ? travel >= d.cutStart : !canClearThread(travel, 0.01))) {
+    } else if (!d.committed && (d.byHand ? travel >= d.cutStart : !canClearThread(travel, THREAD_ABORT_SPARE))) {
       // The last place where X can still be out before the work. A speed change may pass, so it
       // isn't decided sooner.
       if (!d.byHand && !d.joined) {
@@ -817,12 +823,12 @@ String threadGoText() {
   double feed = 1.1 * (rpm > 0 ? min(rpm, maxRpm) : maxRpm) * threadLead() / 60;
   bool hardStop = threadLength == 0;
   bool gutter = hardStop || (feed > z.speedStart && threadEndRoom() < threadRunOut(feed));
-  double enough = threadFullLeadIn(feed / 1.1, double(x.leftStop) - x.rightStop);
+  double xDeep = double(x.leftStop) - x.rightStop, enough = threadFullLeadIn(feed / 1.1, xDeep);
   bool leadIn = threadStartRoom() < enough; // It can take a few tries.
   // The line has room for one of them, so take turns.
   if (gutter && leadIn) gutter = threadGoTurn();
   if (gutter && hardStop) return text + ". Hard stop at end";
   if (gutter) return text + ". " + threadShortage("Gutter", threadEndRoom(), threadRunOut(feed));
-  if (leadIn) return text + ". " + threadShortage("Lead-in", threadStartRoom(), enough);
+  if (leadIn) return text + ". " + "Lead-in min " + threadRoundUp(threadLeastLeadIn(feed / 1.1, xDeep)) + ", best " + threadRoundUp(enough);
   return text;
 }
