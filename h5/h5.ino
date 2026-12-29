@@ -514,7 +514,6 @@ const int KEYBOARD_BINDING_COUNT = sizeof(keyboardBindings) / sizeof(keyboardBin
 #define ESTOP_OFF_MANUAL_MOVE 5
 #define ESTOP_MOTION 6
 
-#define TIMER_FREQ 1000000 // 1MHz async timer frequency
 
 enum PulseCounter {
   PULSE_COUNTER_SPINDLE,
@@ -3708,7 +3707,6 @@ const long GCODE_FEED_DEFAULT_DU_SEC = 20000; // Default feed in du/sec in GCode
 const float GCODE_FEED_MIN_DU_SEC = 167; // Minimum feed in du/sec in GCode mode - F1
 
 #define DHIGH(x) digitalWrite(x, HIGH)
-#define DLOW(x) digitalWrite(x, LOW)
 
 #define DELAY(x) vTaskDelay(x / portTICK_PERIOD_MS);
 
@@ -3764,7 +3762,6 @@ void buttonOnOffPress(bool on);
 void resetJoystickLatheFeedPosition();
 void cancelJoystickLatheSync();
 void resetJoystickLatheFeed();
-void updateAsyncTimerSettings();
 
 bool inNumpad = false;
 int numpadDigits[20];
@@ -3807,10 +3804,9 @@ struct Axis {
   long savedOriginPos; // originPos saved in Preferences
   long posGlobal; // global position of the motor in steps
   long savedPosGlobal; // posGlobal saved in Preferences
-  int pendingPos; // steps of the stepper motor that we should make as soon as possible
+  int pendingPos; // steps that the motor still has to make, shown by axis_motion.h
   long motorPos; // position of the motor in stepper motor steps, same as pos unless moving back, then differs by backlashSteps
   long savedMotorPos; // motorPos saved in Preferences
-  bool continuous; // whether current movement is expected to continue until an unknown position
 
   long leftStop; // left stop value of pos
   long savedLeftStop; // value saved in Preferences
@@ -3822,16 +3818,13 @@ struct Axis {
   long nextRightStop; // right stop value that should be applied asap
   bool nextRightStopFlag; // whether nextRightStop requires attention
 
-  long speed; // motor speed in steps / second
   long speedStart; // Initial speed of a motor, steps / second.
   long speedMax; // To limit max speed e.g. for manual moves
   long speedManualMove; // Maximum speed of a motor during manual move, steps / second.
   long acceleration; // Acceleration of a motor, steps / second ^ 2.
-  long decelerateSteps; // Number of steps before the end position the deceleration should start.
 
-  bool direction; // To reset speed when direction changes.
-  bool directionInitialized;
-  unsigned long stepStartUs;
+  bool direction; // of the last move
+  unsigned long stepStartUs; // when the last step was seen
   int stepperEnableCounter;
   bool disabled;
   bool savedDisabled;
@@ -3876,7 +3869,6 @@ void initAxis(Axis* a, char name, bool active, bool rotational, float motorSteps
   a->pendingPos = 0;
   a->motorPos = 0;
   a->savedMotorPos = 0;
-  a->continuous = false;
 
   a->leftStop = 0;
   a->savedLeftStop = 0;
@@ -3886,20 +3878,12 @@ void initAxis(Axis* a, char name, bool active, bool rotational, float motorSteps
   a->savedRightStop = 0;
   a->nextRightStopFlag = false;
 
-  a->speed = speedStart;
   a->speedStart = speedStart;
   a->speedMax = LONG_MAX;
   a->speedManualMove = speedManualMove;
   a->acceleration = acceleration;
-  a->decelerateSteps = 0;
-  long s = speedManualMove;
-  while (s > speedStart) {
-    a->decelerateSteps++;
-    s -= a->acceleration / float(s);
-  }
 
   a->direction = true;
-  a->directionInitialized = false;
   a->stepStartUs = 0;
   a->stepperEnableCounter = 0;
   a->disabled = false;
@@ -4044,9 +4028,6 @@ String gcodeNote = "";    // Shown instead of the usual question before the star
 String gcodeAllowed = ""; // The program that may go past a stop at the next press of ON.
 
 PS2KeyAdvanced keyboard;
-
-hw_timer_t *async_timer = timerBegin(TIMER_FREQ);
-bool timerAttached = false;
 
 CircleBuffer inBuffer;
 CircleBuffer outBuffer;
@@ -5965,14 +5946,8 @@ void taskWiFi(void *param) {
   vTaskDelete(NULL);
 }
 
-void setAsyncTimerEnable(bool value) {
-  // The hardware makes the steps, see modeAsync().
-  timerStop(async_timer);
-}
-
 void setEmergencyStop(int kind) {
   emergencyStop = kind;
-  setAsyncTimerEnable(false);
   xSemaphoreTake(z.mutex, 10);
   xSemaphoreTake(x.mutex, 10);
   xSemaphoreTake(y.mutex, 10);
@@ -6082,9 +6057,6 @@ void setIsOnFromLoop(bool on) {
     markOrigin();
   }
   if (on) {
-    if (mode == MODE_ASYNC || mode == MODE_Y) {
-      updateAsyncTimerSettings();
-    }
     isOn = true;
     opDuprSign = dupr >= 0 ? 1 : -1;
     opDupr = dupr;
@@ -6944,9 +6916,6 @@ int waitForNextJoystickPulseDelta(Axis* a, int sign) {
       continue;
     }
     if (pulseDeltaMatchesDirection(pulseDelta, sign)) {
-      if (a->speed < a->speedMax) {
-        a->speed = a->speedMax;
-      }
       return pulseDelta;
     }
     addJoystickPulses(a, pulseDelta);
@@ -6996,7 +6965,6 @@ void waitForStep(Axis* a) {
     waitForPendingPosNear0(a);
   } else {
     // Move with tiny pauses allowing to stop precisely.
-    a->continuous = false;
     waitForPendingPos0(a);
     DELAY(DELAY_BETWEEN_STEPS_MS);
   }
@@ -7040,19 +7008,7 @@ void cancelPendingJoystickMove(JoystickAxisState* joystickAxis, int previousDire
 
   Axis* axis = joystickAxis->axis;
   long target;
-  if (axisRequestTarget(axis, &target)) {
-    if (previousDirection * (target - axis->pos) > 0) finishAxisJog(axis);
-    return;
-  }
-  if (xSemaphoreTake(axis->mutex, 10) != pdTRUE) return;
-  int pendingDirection = axis->pendingPos > 0 ? 1 : (axis->pendingPos < 0 ? -1 : 0);
-  if (pendingDirection == previousDirection) {
-    axis->pendingPos = 0;
-    axis->fractionalPos = 0;
-    axis->continuous = false;
-    axis->speed = axis->speedStart;
-  }
-  xSemaphoreGive(axis->mutex);
+  if (axisRequestTarget(axis, &target) && previousDirection * (target - axis->pos) > 0) finishAxisJog(axis);
 }
 
 int getAndResetJoystickPulses(Axis* a) {
@@ -7366,25 +7322,6 @@ long spindleFromPos(Axis* a, long p) {
   return spindleFromPosWithModePitch(a, p, dupr);
 }
 
-bool stepTo(Axis* a, long newPos, bool continuous) {
-  // Jogs, handwheels, the joystick and typed distances come from other tasks. The hardware makes those.
-  bool request = xTaskGetCurrentTaskHandle() != loopTask && (a->movingManually || (!isOn && !continuous));
-  if (!request && isAxisOwned(a)) return false;
-  if (xSemaphoreTake(a->mutex, 10) == pdTRUE) {
-    a->continuous = continuous;
-    if (request) {
-      requestAxisMoveLocked(a, newPos, max(1L, a->speedMax), a->movingManually, continuous);
-    } else if (newPos == a->pos) {
-      a->pendingPos = 0;
-    } else {
-      a->pendingPos = newPos - a->motorPos - (newPos > a->pos ? 0 : a->backlashSteps);
-    }
-    xSemaphoreGive(a->mutex);
-    return true;
-  }
-  return false;
-}
-
 // Steps for each encoder count.
 double spindleRatioWithModePitch(const Axis* a, long pitch) {
   return double(pitch) * starts * a->motorSteps / a->screwPitch / ENCODER_STEPS_FLOAT;
@@ -7418,42 +7355,30 @@ bool stepWithAxis(Axis* a, const Axis* lead, double ratio, long offset) {
   return axisFollowAxis(a, lead, low, high, ratio, offset);
 }
 
-// Moves the stepper so that the tool is located at the newPos.
+// Moves the axis to newPos. Modes call this from loop(). Jogs, handwheels, the joystick and typed distances come from
+// other tasks. With more, the next move probably goes on from there, so it doesn't slow down for the end yet.
+bool stepTo(Axis* a, long newPos, bool more) {
+  long speed = max(1L, a->speedMax);
+  if (xTaskGetCurrentTaskHandle() == loopTask) return axisMoveTo(a, newPos, speed);
+  if (isOn && !a->movingManually) return false;
+  if (xSemaphoreTake(a->mutex, 10) != pdTRUE) return false;
+  requestAxisMoveLocked(a, newPos, speed, a->movingManually, more);
+  xSemaphoreGive(a->mutex);
+  return true;
+}
+
 bool stepToContinuous(Axis* a, long newPos) {
-  if (isAxisMovingTo(a, newPos) || isAxisFollowing(a)) return true;
-  return stepTo(a, newPos, true);
+  return isAxisMovingTo(a, newPos) || isAxisFollowing(a) || stepTo(a, newPos, true);
 }
 
 bool stepToFinal(Axis* a, long newPos) {
-  // Moves of a mode, which runs in loop(), are made by the hardware.
-  if (xTaskGetCurrentTaskHandle() == loopTask) return axisMoveTo(a, newPos, max(1L, a->speedMax));
   return stepTo(a, newPos, false);
 }
 
 void setDir(Axis* a, bool dir) {
-  // Start slow if direction changed.
-  if (a->direction != dir || !a->directionInitialized) {
-    a->speed = a->speedStart;
-    a->direction = dir;
-    a->directionInitialized = true;
-    digitalWrite(a->dir, dir ^ a->invertStepper);
-    delayMicroseconds(DIRECTION_SETUP_DELAY_US);
-  }
-}
-
-Axis* getAsyncAxis() {
-  return mode == MODE_Y ? &y : &z;
-}
-
-unsigned int getTimerLimit() {
-  if (dupr == 0) {
-    return 65535;
-  }
-  return min(long(65535), long(TIMER_FREQ / (z.motorSteps * abs(dupr) / z.screwPitch)) - 1);
-}
-
-void updateAsyncTimerSettings() {
-  // modeAsync() takes the new speed and direction in its next loop.
+  a->direction = dir;
+  digitalWrite(a->dir, dir ^ a->invertStepper);
+  delayMicroseconds(DIRECTION_SETUP_DELAY_US);
 }
 
 bool gearboxMoveButtonPressed(Axis* a, int sign) {
@@ -7508,13 +7433,8 @@ bool moveGearboxAxisManually(Axis* a, int pulseDelta, int sign) {
 
 long getManualMoveTargetPos(Axis* a, int sign) {
   long target;
-  if (axisRequestTarget(a, &target)) return sign * (target - a->pos) > 0 ? target : a->pos;
-  // It follows the spindle or another axis, and has no target of its own.
-  if (isAxisOwned(a)) return a->pos;
-  // pendingPos is motor travel; convert it back to the intended tool position.
-  if (sign > 0 && a->pendingPos > 0) return a->motorPos + a->pendingPos;
-  if (sign < 0 && a->pendingPos < 0) return a->motorPos + a->pendingPos + a->backlashSteps;
-  return a->pos;
+  // If it follows the spindle or another axis, it has no target of its own.
+  return axisRequestTarget(a, &target) && sign * (target - a->pos) > 0 ? target : a->pos;
 }
 
 void taskMoveZ(void *param) {
@@ -7575,7 +7495,6 @@ void taskMoveZ(void *param) {
           pulseDelta = 0;
         }
       } while (delta != 0 && (pulseDelta != 0 || (left ? buttonLeftPressed : buttonRightPressed)));
-      z.continuous = false;
       waitForPendingPos0(&z);
       if (isOn && mode == MODE_CONE) {
         markOriginOrEmergencyStop();
@@ -7652,7 +7571,6 @@ void taskMoveX(void *param) {
           pulseDelta = getAndResetPulses(&x);
         }
       } while (delta != 0 && (pulseDelta != 0 || (positiveMove ? buttonUpPressed : buttonDownPressed)));
-      x.continuous = false;
       waitForPendingPos0(&x);
       if (isOn && mode == MODE_CONE) {
         markOriginOrEmergencyStop();
@@ -7710,10 +7628,7 @@ void taskMoveY(void *param) {
         pulseDelta = getAndResetPulses(&y);
       }
     } while (delta != 0 && (pulseDelta != 0 || (plus ? buttonForwardPressed : buttonBackPressed)));
-    y.continuous = false;
     waitForPendingPos0(&y);
-    // Restore async direction.
-    if (isOn && mode == MODE_Y) updateAsyncTimerSettings();
     y.movingManually = false;
     y.speedMax = LONG_MAX;
     stepperEnable(&y, false);
@@ -8092,9 +8007,6 @@ void applyDupr() {
       resetJoystickLatheFeed();
     }
   }
-  if (mode == MODE_ASYNC || mode == MODE_Y) {
-    updateAsyncTimerSettings();
-  }
 }
 
 void setStarts(int value) {
@@ -8110,34 +8022,6 @@ void applyStarts() {
   }
   starts = nextStarts;
   markOrigin();
-}
-
-// Only used for async movement in ASYNC and Y modes.
-// Keep code in this method to absolute minimum to achieve high stepper speeds.
-void IRAM_ATTR onAsyncTimer() {
-  Axis* a = getAsyncAxis();
-  if (!isOn || a->movingManually || (mode != MODE_ASYNC && mode != MODE_Y)) {
-    return;
-  } else if (dupr > 0 && a->pos < a->leftStop) {
-    if (a->pos <= a->motorPos) {
-      a->pos++;
-    }
-    a->motorPos++;
-    a->posGlobal++;
-  } else if (dupr < 0 && a->pos > a->rightStop) {
-    if (a->pos >= a->motorPos + a->backlashSteps) {
-      a->pos--;
-    }
-    a->motorPos--;
-    a->posGlobal--;
-  } else {
-    return;
-  }
-
-  DLOW(a->step);
-  a->stepStartUs = micros();
-  delayMicroseconds(10);
-  DHIGH(a->step);
 }
 
 void resetJoystickLatheFeed() {
@@ -8170,8 +8054,6 @@ void setModeFromLoop(int value) {
   }
   if (mode == MODE_THREAD) {
     setStarts(1);
-  } else if (mode == MODE_ASYNC || mode == MODE_Y) {
-    setAsyncTimerEnable(false);
   } else if (mode == MODE_JOYSTICK) {
     resetJoystickLatheFeed();
   }
@@ -8179,14 +8061,6 @@ void setModeFromLoop(int value) {
   setupIndex = 0;
   if (mode == MODE_JOYSTICK) {
     resetJoystickLatheFeed();
-  }
-  if (mode == MODE_ASYNC || mode == MODE_Y) {
-    if (!timerAttached) {
-      timerAttached = true;
-      timerAttachInterrupt(async_timer, &onAsyncTimer);
-    }
-    updateAsyncTimerSettings();
-    setAsyncTimerEnable(true);
   }
 }
 
@@ -8979,54 +8853,6 @@ void taskKeypad(void *param) {
   vTaskDelete(NULL);
 }
 
-void moveAxis(Axis* a) {
-  // Most of the time a step isn't needed.
-  if (a->pendingPos == 0) {
-    if (a->speed > a->speedStart) {
-      a->speed--;
-    }
-    return;
-  }
-
-  unsigned long nowUs = micros();
-  float delayUs = 1000000.0 / a->speed;
-  if (nowUs - a->stepStartUs < delayUs - 5) {
-    // Not enough time has passed to issue this step.
-    return;
-  }
-
-  if (xSemaphoreTake(a->mutex, 1) == pdTRUE) {
-    // Check pendingPos again now that we have the mutex.
-    if (a->pendingPos != 0) {
-      bool dir = a->pendingPos > 0;
-      setDir(a, dir);
-
-      DLOW(a->step);
-      int delta = dir ? 1 : -1;
-      a->pendingPos -= delta;
-      if (dir && a->motorPos >= a->pos) {
-        a->pos++;
-      } else if (!dir && a->motorPos <= (a->pos - a->backlashSteps)) {
-        a->pos--;
-      }
-      a->motorPos += delta;
-      a->posGlobal += delta;
-
-      bool accelerate = a->continuous || a->pendingPos >= a->decelerateSteps || a->pendingPos <= -a->decelerateSteps;
-      a->speed += (accelerate ? 1 : -1) * a->acceleration * delayUs / 1000000.0;
-      if (a->speed > a->speedMax) {
-        a->speed = a->speedMax;
-      } else if (a->speed < a->speedStart) {
-        a->speed = a->speedStart;
-      }
-      a->stepStartUs = nowUs;
-
-      DHIGH(a->step);
-    }
-    xSemaphoreGive(a->mutex);
-  }
-}
-
 void modeGearbox(Axis* a) {
   if (a->movingManually) {
     return;
@@ -9078,8 +8904,6 @@ bool rebaseJoystickLatheAxis(Axis* a, long pitch) {
   a->originPos -= delta;
   a->fractionalPos = 0;
   a->pendingPos = 0;
-  a->continuous = false;
-  a->speed = a->speedStart;
 
   xSemaphoreGive(a->mutex);
   return true;
@@ -9259,7 +9083,7 @@ void modeTurn(Axis* main, Axis* aux) {
       if (auxTargetPos > aux->leftStop) auxTargetPos = aux->leftStop;
       if (auxTargetPos < aux->rightStop) auxTargetPos = aux->rightStop;
 
-      if (coneRatio == 0 || mode != MODE_THREAD) stepToFinal(aux, auxTargetPos);
+      // In a taper aux already follows main, and stays with that.
       stepWithSpindle(main, LONG_MIN, LONG_MAX);
       stepToContinuous(aux, auxTargetPos);
       if (main->pos == mainEndStop || (mode == MODE_THREAD && coneRatio != 0 && aux->pos == (opDuprSign > 0 ? auxStartStop : auxEndStop))) {
@@ -9852,7 +9676,5 @@ void loop() {
   serviceAxisMotion(&z);
   serviceAxisMotion(&x);
   if (ACTIVE_Y) serviceAxisMotion(&y);
-  if (!isAxisOwned(&z)) moveAxis(&z);
-  if (!isAxisOwned(&x)) moveAxis(&x);
   xSemaphoreGive(motionMutex);
 }

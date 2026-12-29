@@ -1,13 +1,11 @@
 # Before this branch is published
 
-**All steps have to come from the hardware, in every mode and on every axis, with the old
-stepping removed.** Now this branch only makes that possible: a mode uses it when it moves its
-axes with `axis_motion.h`. The others still step from `loop()` or a timer.
+All steps come from the hardware, in every mode and on every axis. The old stepping is removed. It
+hasn't been on a lathe yet.
 
 ## Modes and moves
 
-A box is checked when nothing in it uses `stepTo()`, `stepToContinuous()`, `stepToFinal()`,
-`pendingPos` or the timer any more, and it has been tried on a lathe.
+A box is checked when it has been tried on a lathe.
 
 - [ ] TURN, FACE and straight THREAD: built, passed on the bench boards (2026-12-29), not on a lathe yet. All are `modeTurn()`.
       The spindle moves use `stepWithSpindle()`, the others `stepToFinal()`, which the hardware makes
@@ -22,9 +20,8 @@ A box is checked when nothing in it uses `stepTo()`, `stepToContinuous()`, `step
       steps and screw of Z, as in the original
 - [ ] Joystick mode: its feed is built, passed on the bench boards with the directions from a script.
       An axis that changes direction slows down first; the original stops it dead
-- [ ] G-code. All of it in the `gcode` branch, G32 too, only uses `path_motion.h` and `axis_motion.h`, so with
-      both merged it runs on the hardware: built, passed on the bench boards. In this branch alone it is
-      still the old G-code, which steps the old way. Merge `gcode` before the old stepping is removed
+- [ ] G-code, from the `gcode` branch: built, passed on the bench boards. All of it, G32 too, only uses
+      `path_motion.h` and `axis_motion.h`
 - [ ] Jogging with the arrows, handwheels, and distances typed on the keypad: built, passed on
       the bench boards, also with GEAR on. They end where the original ends. When a button is released
       it slows down over what is left, so harder than the acceleration setting if that is short; the
@@ -33,10 +30,8 @@ A box is checked when nothing in it uses `stepTo()`, `stepToContinuous()`, `step
 
 This branch does all of it by itself, for the modes that `main` has. `threading-v2` and `diamond`
 aren't part of it, and need no change: they only use `axis_motion.h`, so they step the old way
-without this branch and with the hardware when both are merged. Keep it that way:
-
-- [ ] `threading-v2` and `diamond` compile and work with this branch after the old stepping is
-      removed. `thread-offset` looks at `pendingPos`, so it needs another way to see that Z rests
+without this branch and with the hardware when both are merged. Keep it that way. `braking` changes the
+old stepping, which isn't here any more. With this branch it does nothing.
 
 ## What `axis_motion.h` still needs for them
 
@@ -62,13 +57,11 @@ without this branch and with the hardware when both are merged. Keep it that way
 
 How the axes move is decided in `axis-motion`. This branch only makes the steps for it.
 
-## Then remove
+## What stayed
 
-- [ ] `moveAxis()` and `stepTo()`. `stepToFinal()` can stay as the name for a move of a mode
-- [ ] `onAsyncTimer()` and its timer
-- [ ] `pendingPos` and the rest of `Axis` that only the old stepping used
-- [ ] `isAxisOwned()` and the other checks that keep the two apart
-- [ ] "All other modes are unchanged" in the README
+`Axis::pendingPos` shows how many steps the motor still has to make. Only `axis_motion.h` sets it.
+`stepTo()`, `stepToContinuous()` and `stepToFinal()` are the names for a move to a position. From `loop()` they
+are `axisMoveTo()`, from other tasks a request to it.
 
 ## Check
 
@@ -81,7 +74,5 @@ How the axes move is decided in `axis-motion`. This branch only makes the steps 
 - [ ] `Step pulses` in the Machine Config on two bench boards: 10 + 4 us at 70000 steps/s, 5 + 5 us at
       100000 and 2.5 + 2.5 us at 200000. No axis stops because a renewal couldn't be proven, and all
       steps are counted. Raise `minPulse` in `worker.h` if the shortest don't pass
-- [ ] This finds nothing in `h5.ino`:
-      `grep -nE 'moveAxis|stepTo(Continuous|Final)?\(|onAsyncTimer|pendingPos' h5/h5.ino`
 - [ ] Stops, emergency stop, off, and zeroing in every mode, on a lathe
 - [ ] It compiles alone and fits the default firmware space

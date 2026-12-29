@@ -16,8 +16,8 @@ struct AxisSnapshot {
  uint32_t backlash=0;
 };
 
-// Mirrors stock moveAxis's signed motor/tool relationship, including
-// lost travel at reversal. Snapshot only when the old emitter is idle.
+// How the motor and the tool move together, including lost travel at
+// reversal. Snapshot only while the axis is at rest.
 // Requested tool endpoint and actual independent PCNT count are distinct.
 struct SignedMove {
  AxisSnapshot initial;

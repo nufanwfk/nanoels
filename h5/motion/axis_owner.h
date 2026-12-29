@@ -25,12 +25,11 @@ struct H5Ledger {
       axis.backlashSteps<0||uint32_t(axis.backlashSteps)!=command.initial.backlash)
      return false;
    move=command;accounted=0;claimed=true;
-   // Must already own exclusive STEP before publishing pendingPos.
    axis.pendingPos=int32_t(int64_t(move.direction)*move.target);
-   axis.continuous=false;return true;
+   return true;
  }
  bool matchesLocked(const ::Axis& axis)const{
-   // pendingPos only shows what is left. Setting it to 0, as stock does to drop a move, isn't a lost
+   // pendingPos only shows what is left. Setting it to 0 isn't a lost
    // position. The one who does it also has to cancel the move.
    Position previous{};int32_t previousPending=0;
    return claimed&&move.reconcile(move.target,accounted,previous,previousPending)&&
@@ -67,7 +66,7 @@ struct H5Ledger {
    Position p{};
    if(!move.terminal(authorized,terminalCount,actual,outputIdle,cancelled,p))return false;
    axis.pos=p.tool;axis.motorPos=p.motor;axis.posGlobal=p.global;
-   accounted=actual;axis.pendingPos=0;axis.continuous=false;
+   accounted=actual;axis.pendingPos=0;
    claimed=false;return true;
  }
 };

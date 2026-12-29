@@ -12,7 +12,7 @@
 //
 // This version hands the moves to motion_worker.cpp, which makes the steps with the
 // RMT hardware. The axis belongs to it from the request until it has stopped and the
-// step count is confirmed. moveAxis() and stepTo() leave it alone meanwhile.
+// step count is confirmed.
 #pragma once
 #include "motion/axis_owner.h"
 #include "motion/soft_encoder.h"
@@ -202,7 +202,6 @@ bool startAxisMove(Axis* a, long pos, int direction, motion::Move& move, long sp
   // The motor can't lag behind the tool by more than the backlash, unless that setting
   // was lowered since the last move. Such a move would be refused forever.
   a->motorPos = max(a->motorPos, long(a->pos - a->backlashSteps));
-  a->directionInitialized = false; // Also makes the next stock move start slow.
   setDir(a, direction > 0);
   move.motor = motion::SignedMove::build(motion::snapshotLocked(*a), pos, direction);
   move.takeUp = move.motor.target - labs(pos - a->pos);
@@ -712,7 +711,7 @@ AxisReport axisReport(const Axis* a) {
   return {true, following, a->pos, following ? p.lineErrorMilli * 0.001f : 0};
 }
 
-// Called by loop() for each axis, before moveAxis(). The worker stops the axis if
+// Called by loop() for each axis. The worker stops the axis if
 // this isn't called for 4.5 ms.
 void serviceAxisMotion(Axis* a) {
   int i = axisOwnerIndex(a);
