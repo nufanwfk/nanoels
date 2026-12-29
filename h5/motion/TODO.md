@@ -12,15 +12,17 @@ A box is checked when nothing in it uses `stepTo()`, `stepToContinuous()`, `step
 - [ ] TURN, FACE and straight THREAD: built, passed on the bench boards (2026-12-29), not on a lathe yet. All are `modeTurn()`.
       The spindle moves use `stepWithSpindle()`, the others `stepToFinal()`, which the hardware makes
       when a mode calls it from `loop()`
-- [ ] X in a tapered THREAD, and CONE: built, **only run in a desktop model**. X follows the steps that
+- [ ] X in a tapered THREAD, and CONE: built, passed on the bench boards (2026-12-29). X follows the steps that
       Z made, with `axisFollowAxis()`
 - [ ] CUT, SLOT, GEAR and XGEAR: built, passed on the bench boards.
-- [ ] ELLIPSE
-- [ ] ASYNC: built, **only run in the model**. It has a ramp now, and ends at the manual speed
+- [ ] ELLIPSE: built, **only run in a desktop model**. Each axis follows the spindle along a straight line that
+      is replaced when it is half a step off the curve, `axisFollowCurve()`
+- [ ] ASYNC: built, passed on the bench boards. It has a ramp now, and ends at the manual speed
 - [ ] Y mode, steps from a timer
-- [ ] Joystick mode: its feed is built, **only run in the model** and with the directions from a script.
+- [ ] Joystick mode: its feed is built, passed on the bench boards with the directions from a script.
       An axis that changes direction slows down first; the original stops it dead
-- [ ] G-code: G0 and G1, and G32
+- [ ] G-code: G0 and G1, and G32. The `gcode` branch makes G0 to G3 with `path_motion.h`, which is built
+      here, so with both merged only G32 still steps the old way. In this branch alone all of it does
 - [ ] Jogging with the arrows, handwheels, and distances typed on the keypad, for Z and X: built, passed on
       the bench boards, also with GEAR on. They end where the original ends. When a button is released
       it slows down over what is left, so harder than the acceleration setting if that is short; the
@@ -51,7 +53,8 @@ without this branch and with the hardware when both are merged. Keep it that way
       Asked in every loop, as the original does. It isn't in `axis-motion`
 - [x] `axisFollowAxis()`, Z and X in proportion, for CONE and tapered threads. It is asked for in every
       loop here. The one in `axis-motion` is asked for once, and nothing uses it
-- [ ] `path_motion.h`, for G-code and ELLIPSE. Until then its steps come from `moveAxis()`
+- [x] `path_motion.h`, for G-code. `loop()` works out where the path is, and `axisGuide()` makes Z and X go along.
+      **Only run in a desktop model.** At a sharp corner they are up to some 0.01 mm off the path
 - [ ] The Y axis. Only Z and X have an owner in `axisOwnerIndex()`. Each axis also needs one of
       the four pulse counters to count its real steps. The spindle, Z, X and the Z handwheel use
       all four
