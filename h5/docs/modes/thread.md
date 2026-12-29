@@ -269,6 +269,8 @@ If a thread is too tight, `Thread offset` can make its groove wider without cutt
 3. Cut the same thread again, and try the fit. If it is still too tight, enter a larger offset. It counts from the original groove, not from the last offset.
 4. **Set it back to 0 for the next part.** It is saved, also when the controller is switched off.
 
+**For a flat bottom, don't move further than the width of the tool's tip in one step.** With a larger step, a ridge is left between the two cuts at the bottom of the groove. To widen it more, go in several steps, and cut the thread at each one. For example, with a tip of 0.25 mm (0.010"), use offsets of 0.2, 0.4 and 0.6 mm (0.008", 0.016" and 0.024"). A tool with a sharp point always leaves a small ridge.
+
 **You enter a distance along Z, but it changes the spindle angle at which Z sets off.** The controller converts it: offset ÷ lead × 360°, where the lead is pitch × starts. In the diagram, 0.25 mm (0.010") for a 2 mm (0.079") pitch is 45°. Z 0, the stops, the thread length and the path of the tool don't change, however large the offset is. So it never needs more room, and the cut starts and ends at the same places.
 
 The offset has to be less than the pitch.
