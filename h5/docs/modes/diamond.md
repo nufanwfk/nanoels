@@ -66,7 +66,9 @@ A cut is one trip of the tool along the thread. The number of cuts is passes × 
 - **Along the work**, a diamond is as long as the pitch.
 - **Around the work**, it measures the circumference ÷ starts.
 
-So with the same pitch, few starts make narrow diamonds that stretch around the work. More starts make them shorter in that direction, so they look wider along the work. For diamonds as long as they are tall, set the pitch to the circumference ÷ starts.
+So with the same pitch, few starts make narrow diamonds that stretch around the work. More starts make them shorter in that direction, so they look wider along the work.
+
+The controller only uses the pitch and the starts. The diameter doesn't change how the threads are cut, only how tall the diamonds look.
 
 **More starts or a larger pitch also make Z move faster.** Z moves pitch × starts for every turn of the spindle. The example in the diagram at the top, 4 starts of 2 mm (0.079") at 75 RPM, needs as much room as one start of 2 mm at 300 RPM.
 
@@ -76,13 +78,15 @@ The number of starts goes back to 1 when you change to another mode.
 
 DIAMOND can cut a diamond knurl with a threading tool. It is slower than a knurling tool, but it doesn't press on the work, and the pattern meets around the work at any diameter.
 
-1. **Choose the number of starts.** This is the number of diamonds around the work.
-2. **Set the pitch** to the circumference ÷ starts for diamonds as long as they are tall, or to a larger one for longer diamonds.
-3. **Use a slow spindle.** With this pitch, Z moves at least the whole circumference for every turn. The last step of the setup shows the highest speed.
+1. **Set the pitch.** This is the length of each diamond along the work.
+2. **Set the number of starts.** This is the number of diamonds around the work.
+3. **Use a slow spindle.** Z moves pitch × starts for every turn, and a knurl has many starts. The last step of the setup shows the highest speed.
 
-For example, a 12 mm (0.472") part has a circumference of 37.7 mm (1.484"). With 24 starts, the pitch is 1.57 mm (0.062"). With the default `Machine Config`, Z can follow this up to 46 RPM. At 35 RPM and 0.55 mm (0.022") deep, the best room at each end is 8.6 mm (0.34"). With 6 passes that takes 288 cuts.
+For example, with a pitch of 1.5 mm (0.059") and 25 starts, Z moves 37.5 mm (1.476") per turn. With the default `Machine Config`, Z can follow that up to 46 RPM. At 35 RPM and 0.55 mm (0.022") deep, the best room at each end is 8.5 mm (0.34"). With 6 passes that takes 300 cuts.
 
-A larger diameter needs an even slower spindle. **Below 30 RPM the controller doesn't check that Z is on the thread**, see [turning the spindle by hand](thread.md#turning-the-spindle-by-hand). To stay above that, use a smaller pitch or fewer starts.
+**How many starts?** That is a matter of looks, and the only place where the diameter matters. For diamonds about as tall as they are long, divide the circumference of the work by the pitch. A 12 mm (0.472") part measures 37.7 mm (1.484") around, so a pitch of 1.5 mm needs about 25 starts. Fewer starts make taller diamonds, and more starts make flatter ones.
+
+**Below 30 RPM the controller doesn't check that Z is on the thread**, see [turning the spindle by hand](thread.md#turning-the-spindle-by-hand). If the highest speed is lower than that, use a smaller pitch or fewer starts.
 
 ### Room at both ends
 
