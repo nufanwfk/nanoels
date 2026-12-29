@@ -32,18 +32,19 @@ without this branch and with the hardware when both are merged. Keep it that way
 
 ## What `axis_motion.h` still needs for them
 
-- [ ] A speed for each move, for ASYNC, jogging, the joystick and G-code
-- [ ] Following the spindle backwards, for GEAR
-- [ ] Z and X in proportion, for CONE, tapered threads, ELLIPSE and G1
-- [ ] Moves that join without a stop between them, for the joystick, handwheels and ELLIPSE
+`axis-motion` has these now. This branch needs its own versions, with the same names:
+
+- [ ] `axisFollow()` going back with the spindle. Now a spindle that turns backwards is a fault here. The
+      predicted spindle position must not run on when the spindle stops, and a spindle turned by
+      hand, with pauses, has to work
+- [ ] `axisMoveTo()`, which can change on the way, for ASYNC, jogs, the joystick and handwheels
+- [ ] `axisFollowAxis()`, Z and X in proportion, for CONE and tapered threads
+- [ ] `path_motion.h`, for G-code and ELLIPSE. Until then its steps come from `moveAxis()`
 - [ ] The Y axis. Only Z and X have an owner in `axisOwnerIndex()`. Each axis also needs one of
       the four pulse counters to count its real steps. The spindle, Z, X and the Z handwheel use
       all four
 
-These belong in `axis-motion`, not here, so that the modes don't depend on this branch. That goes
-for the queue of moves too: taking moves, how fast to go from one into the next, and always
-keeping room to stop by the end of the last one. The stock version has to run it as well. This
-branch only makes the steps for it, without a gap between moves.
+How the axes move is decided in `axis-motion`. This branch only makes the steps for it.
 
 ## Then remove
 
