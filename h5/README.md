@@ -536,13 +536,15 @@ The last step shows the highest spindle speed, and if something is short:
 
 - `Hard stop at end`: no length was set.
 - `Gutter 0.24, needs 0.59`: Z has to slow down faster than its acceleration setting. It still stops at the stop.
-- `Lead-in 0.80, needs 0.95`: there is room to get onto the thread, but if that fails, X can't back out before the work.
+- `Short lead-in 0.80, needs 0.95`: Z may not get onto the thread every time, so a cut can take a few tries. Slow the spindle down or move the start stop further away to avoid that.
 
 Both are in mm or inches, for the speed the spindle turns at. If both are short they take turns.
 
-**It doesn't cut if the lead-in is too short for Z to be on the thread where it starts**. The highest spindle speed takes that into account. If the spindle turns faster it shows `Slow the spindle down` and waits. If no speed fits, setup says `Not enough room before the thread`.
+**X is at the depth of the pass before Z sets off**, so both stops need room for the tool at full depth. Z has to be on the thread, within 0.0005", while X can still back out before the work. If it isn't, X backs out, Z stops and the same cut starts again, up to 5 times. After that it stops with X clear and shows what it needs, such as `Slower, or lead-in 0.80, needs 0.95`.
 
-Z never goes past its stops. Set the X start stop at the surface of the work: between cuts X backs out past it by `Safe retract distance` in the settings, 0.5 mm unless changed. In a bore, make sure that the back of the tool has room for that. If Z isn't on the thread after its run-up, X backs out and it starts the same cut again, up to 5 times. If the tool may already have touched the thread, or Z loses it during the cut, X backs out and the operation ends. Below 30 RPM this isn't checked, so the spindle can be turned by hand, with pauses. If the spindle turns backwards during a cut, Z goes back along the thread with it, as far as where it set off, and forwards again. If the spindle gets faster than that during a cut, it is checked from then on. If the tool isn't at the thread yet, the cut starts again. New stops are used from the next cut on. Pitch and starts can't be changed while it runs.
+**It doesn't cut if the lead-in is too short for Z to get up to speed and for X to back out again**. The highest spindle speed takes that into account. If the spindle turns faster it shows `Slow the spindle down` and waits. If no speed fits, setup says `Not enough room before the thread`.
+
+Z never goes past its stops. Set the X start stop at the surface of the work: between cuts X backs out past it by `Safe retract distance` in the settings, 0.5 mm unless changed. In a bore, make sure that the back of the tool has room for that. If Z loses the thread during the cut, X backs out and the operation ends. Below 30 RPM this isn't checked, so the spindle can be turned by hand, with pauses. If the spindle turns backwards during a cut, Z goes back along the thread with it, as far as where it set off, and forwards again. If the spindle gets faster than that during a cut, it is checked from then on. If the tool isn't at the thread yet, the cut starts again. New stops are used from the next cut on. Pitch and starts can't be changed while it runs.
 
 `Thread infeed angle` in the settings makes the leading edge of the tool do most of the cutting, in straight threads and [DIAMOND](#diamond-threading). Each pass then also moves the tool a little further along Z. The last pass is where it would be without the angle, so the size and position of the thread don't change. Use a little less than half the angle of the tool, such as 19 degrees for a 40 degree tool or 29 for 60 degrees. 0 feeds straight in. Don't change it in the middle of a thread.
 
