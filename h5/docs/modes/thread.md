@@ -4,7 +4,7 @@ Cuts a thread in several passes: external or internal, right-hand or left-hand, 
 
 ![One cut of a right-hand external thread, with the behavior of Z above the work and the path of the tool below it](../images/thread.png)
 
-This is one cut of a right-hand external thread. Read it from right to left. The bar at the top shows the behavior of Z. The line at the bottom is the path of the tool, where up is into the work. At the numbered points the controller decides whether to go on:
+This is one cut of a right-hand external thread: one trip of the tool along the thread. With one start, every pass is one cut. Read it from right to left. The bar at the top shows the behavior of Z. The line at the bottom is the path of the tool, where up is into the work. At the numbered points the controller decides whether to go on:
 
 1. **Set off.** Waits up to 3 seconds for a steady spindle speed. Then Z sets off at the spindle angle that puts it on the thread once it is up to speed.
 2. **Go in or try again.** If Z is within 0.013 mm (0.0005") of the thread, X goes fully in. If not, X backs out while Z slows down, and the same cut starts again. After 5 tries the operation ends.
@@ -44,7 +44,7 @@ The spindle should already be running at the speed for the cut. After you confir
 
 **Air cuts can't be skipped yet** when re-cutting an existing thread with one start, see [Skipping passes](#skipping-passes).
 
-New stops are used from the next cut on. Pitch and starts can't be changed while it runs.
+If you move a stop while it runs, the new position is used from the next pass on. Pitch and starts can't be changed while it runs.
 
 If the thread is too tight, see [Fitting a thread](#fitting-a-thread).
 
@@ -169,7 +169,7 @@ These are depths of X, measured on the radius.
 
 Spring passes come after those and repeat the full depth, to cut what the tool and the work sprang away. `Spring passes` in the Web UI's `Machine Config` sets the suggested number.
 
-**Several starts.** All of them are cut at one depth before X goes deeper.
+**Several starts.** A pass is then one cut for each start, all at the same depth, before X goes deeper. If you move a stop while it runs, it is used from the next cut on, even in the middle of a pass.
 
 **Infeed angle.** With `Thread infeed angle` in the Web UI's `Machine Config`, the leading edge of the tool does most of the cutting. Each pass then also moves the tool a little further along Z. The last pass is where it would be without the angle, so the size and position of the thread don't change. Use a little less than half the angle of the tool, such as 29 degrees for a 60 degree tool or 19 for 40 degrees. `0` feeds straight in. Don't change it in the middle of a thread.
 
@@ -218,6 +218,7 @@ Setting the X stops:
 - Stop stops both axes at once, with X still in the work.
 - Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter` during a cut moves X to the depth of the next pass at once, in the middle of the cut.
 - The infeed angle isn't used.
+- If you move a stop while it runs, it is used at once, also in the middle of a cut.
 
 ### Fitting a thread
 
