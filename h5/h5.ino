@@ -7678,7 +7678,7 @@ void writeGcodeStatus() {
 
 // Moves wait while the spindle stands still.
 void updateGcodeHold() {
-  pathHold(SPINDLE_PAUSES_GCODE && getApproxRpm() < GCODE_MIN_RPM);
+  pathHold(SPINDLE_PAUSES_GCODE && mode == MODE_GCODE && getApproxRpm() < GCODE_MIN_RPM);
 }
 
 // Only taskGcode reads commands, and it waits for each move to finish. Call this while it
