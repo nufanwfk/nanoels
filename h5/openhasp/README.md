@@ -2,13 +2,13 @@
 
 800 × 480 landscape layouts tested on the
 [Elecrow CrowPanel Advance 5.0-HMI ESP32 AI Display](https://www.elecrow.com/wiki/CrowPanel_Advance_5.0-HMI_ESP32_AI_Display.html)
-(model DIS02050A). These are the screen definitions and the field/event mapping
-for H5's openHASP adapter. They do not implement a Nextion serial emulator or
-establish board support for openHASP.
+(model DIS02050A). These are the screen definitions and the list of fields and
+buttons. The panel's firmware has to emulate a Nextion: openHASP's
+`nextion-emulation-with-uart` branch, which isn't included here.
 
 Any suitable openHASP panel with an 800 × 480 display is expected to work if it
-has enough memory for the bundled TrueType font and PNG atlas and provides the
-required generic UART transport. The Elecrow CrowPanel Advance 5.0-HMI ESP32
+has enough memory for the bundled TrueType font and PNG atlas and runs that
+firmware. The Elecrow CrowPanel Advance 5.0-HMI ESP32
 AI Display (model DIS02050A) is the tested target; compatibility with other
 panels has not yet been verified on hardware.
 
@@ -27,8 +27,8 @@ panels has not yet been verified on hardware.
 3. Select `/pages.jsonl` as the startup layout if necessary and reboot/reload it.
 4. Send `page 1` to show the main screen; send `page 2` to inspect the mode menu.
    The display's startup page should be 1.
-5. With H5's openHASP adapter and its generic UART transport extension enabled,
-   the machine buttons publish normal openHASP events to H5. The added BACK
+5. Connect it to H5's display connector. The machine buttons then work like those
+   of a Nextion. The added BACK
    button on page 2 already returns locally to page 1.
 
 Upload the layout files individually; the ZIP itself is a distribution bundle.
@@ -91,7 +91,7 @@ p1b2.text=5 passes?
 page 2
 ```
 
-These are the commands that H5's selected openHASP adapter sends. The supplied
+These are openHASP's own commands, for trying a layout. H5 sends the Nextion ones. The supplied
 `demo.cmd` only sets illustrative display values; it does not send machine
 commands. Restore live values before using a connected controller.
 
@@ -99,8 +99,8 @@ commands. Restore live values before using a connected controller.
 
 A skin is a local panel asset bundle: its `pages.jsonl`, fonts, and any images
 it uses travel together. Selecting another skin is a layout reload or panel
-restart operation; live switching is not part of this contract. Send `ready 1`
-after the replacement layout is loaded so H5 refreshes its live values.
+restart operation; live switching is not part of this contract. The emulator tells H5
+when the new layout is loaded, so H5 refreshes its live values.
 
 [`mapping.json`](mapping.json) is the authoritative NanoELS contract. Its
 canonical component names, page/object IDs, and meanings are permanent once
@@ -114,10 +114,7 @@ for example, omit Y-axis values and controls on a two-axis machine. H5 may send
 an update for an omitted field; the panel ignores it because no such object is
 loaded. An omitted control cannot send an event.
 
-An older H5 ignores unknown future controls. A valid `down` event from one
-first releases any held known control, then does nothing else; unknown release,
-long, hold, and changed events are ignored. This preserves safe release
-semantics without requiring the controller to know every optional control.
+H5 ignores controls that it doesn't know, so a skin can have more of them than an older H5.
 
 Validate a skin before loading it:
 
@@ -130,34 +127,14 @@ It enforces the current required baseline and duplicate page/object IDs, while
 allowing optional and future IDs. Runtime skin identity and contract-version
 negotiation are outside contract version 1.
 
-## UART contract for the H5 adapter
+## The link to H5
 
-The H5 openHASP backend requires a matching generic UART transport extension
-on the panel. It does not use a Nextion serial emulator. H5 sends ordinary
-LF-terminated openHASP commands, including the direct-attribute and `page` examples
-above. The panel sends compact LF-terminated state messages:
+H5 talks to the panel as to a Nextion, so the panel needs openHASP's `nextion-emulation-with-uart` branch. It finds a widget by
+its Nextion name or component. All buttons are momentary (`toggle:false`), and
+H5 owns ON/OFF, modes, units and numbers. Releases matter for jogs and STOP, so the panel has to send them.
+See [`../DISPLAY_ADAPTER.md`](../DISPLAY_ADAPTER.md).
 
-```text
-event p1b48 down
-event p1b48 release
-page 2
-ready 1
-```
-
-All buttons are momentary (`toggle:false`). The controller owns ON/OFF,
-axis enable state, mode selection, units, numeric entry, and workflow state.
-Press/release handling matters for jog and stop behavior. The transport forwards
-physical release/cancellation events and page changes; `ready 1` requests a
-full display refresh after panel startup or a layout reload. Widget events use
-their openHASP object topic, not JSONL tags or Nextion component numbers.
-
-The transport extension must remain generic: NanoELS field and action mappings
-belong in this repository's `mapping.json` and firmware adapter. Full framing,
-buffer limits, lifecycle rules, and startup behavior are documented in
-[`../DISPLAY_ADAPTER.md`](../DISPLAY_ADAPTER.md).
-
-Both display backends use H5's Serial1 at 115200 baud. Do not run H5's Nextion
-TFT uploader against openHASP; upload JSONL and fonts through openHASP instead.
+Don't upload a Nextion TFT file to openHASP. Layouts and fonts are uploaded through the panel's web page.
 
 ## Provenance
 

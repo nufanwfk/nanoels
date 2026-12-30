@@ -83,10 +83,6 @@ const char* WIFI_SETUP_AP_PASSWORD = "nanoels-h5";
 const long INCOMING_BUFFER_SIZE = 100000;
 const long OUTGOING_BUFFER_SIZE = 100000;
 
-// Display backend: 0 = Nextion (default), 1 = openHASP over generic UART.
-const int DEFAULT_DISPLAY_TYPE = 0;
-int DISPLAY_TYPE = DEFAULT_DISPLAY_TYPE; // Saved choice; active backend changes only at boot.
-
 /* Changing anything below shouldn't be needed for basic use. */
 
 // Configuration for axis connected to Y. This is uncommon. Dividing head (C) motor parameters.
@@ -407,7 +403,6 @@ const int KEYBOARD_BINDING_COUNT = sizeof(keyboardBindings) / sizeof(keyboardBin
 #define PREF_AUX_FORWARD "af"
 
 #define CFG_VERSION "v"
-#define CFG_DISPLAY_TYPE "displayType"
 #define CFG_ENCODER_PPR "encPpr"
 #define CFG_ENCODER_BACKLASH "encBacklash"
 #define CFG_AXIS_ENCODER_BACKLASH "axisEncBacklash"
@@ -1782,7 +1777,6 @@ const char indexhtml[] PROGMEM = R"rawliteral(
     const keyboardStatus = document.getElementById('keyboard-status');
     const saveKeyboardButton = document.getElementById('save-keyboard');
     const resetKeyboardButton = document.getElementById('reset-keyboard');
-    let activeDisplayType = 0;
     let tftUploadInProgress = false;
     let firmwareUploadInProgress = false;
     let firmwareReloadTimer = 0;
@@ -1821,12 +1815,6 @@ const char indexhtml[] PROGMEM = R"rawliteral(
     };
     let accessibilitySettings = Object.assign({}, accessibilityDefaults);
     const machineConfigSections = [
-      {
-        title: 'Display',
-        fields: [
-          { key: 'displayType', label: 'Screen type', type: 'select', options: [{value: '0', label: 'Nextion'}, {value: '1', label: 'openHASP'}], help: 'Applied after Save and restart. openHASP requires a generic serial transport extension on the panel.' }
-        ]
-      },
       {
         title: 'Spindle encoder',
         fields: [
@@ -2658,8 +2646,8 @@ const char indexhtml[] PROGMEM = R"rawliteral(
       resetWifiButton.disabled = uploadInProgress;
       saveKeyboardButton.disabled = uploadInProgress;
       resetKeyboardButton.disabled = uploadInProgress;
-      tftFirstUploadCheckbox.disabled = uploadInProgress || activeDisplayType === 1;
-      tftFileInput.disabled = uploadInProgress || activeDisplayType === 1;
+      tftFirstUploadCheckbox.disabled = uploadInProgress;
+      tftFileInput.disabled = uploadInProgress;
       firmwareFileInput.disabled = uploadInProgress;
       const controlDisabled = uploadInProgress || ws.readyState !== WebSocket.OPEN;
       controlButtons.forEach(button => {
@@ -2683,7 +2671,7 @@ const char indexhtml[] PROGMEM = R"rawliteral(
         button.disabled = uploadInProgress;
         button.classList.toggle('disabled', button.disabled);
       });
-      tftBrowseButton.classList.toggle('disabled', uploadInProgress || activeDisplayType === 1);
+      tftBrowseButton.classList.toggle('disabled', uploadInProgress);
       firmwareBrowseButton.classList.toggle('disabled', uploadInProgress);
     }
 
@@ -3019,17 +3007,13 @@ const char indexhtml[] PROGMEM = R"rawliteral(
               unit.textContent = ` (${field.unit})`;
               label.appendChild(unit);
             }
-            const input = document.createElement(field.type === 'select' ? 'select' : 'input');
-            if (field.type === 'select') {
-              field.options.forEach(option => input.add(new Option(option.label, option.value)));
-            } else {
-              input.type = 'number';
-              input.min = field.min;
-              input.max = field.max;
-              input.step = field.step;
-            }
+            const input = document.createElement('input');
+            input.type = 'number';
             input.id = id;
             input.dataset.key = field.key;
+            input.min = field.min;
+            input.max = field.max;
+            input.step = field.step;
             input.required = true;
             row.appendChild(label);
             row.appendChild(input);
@@ -3062,9 +3046,6 @@ const char indexhtml[] PROGMEM = R"rawliteral(
         .then(data => {
           const values = parseKeyValueText(data);
           applyConfigValues(values);
-          activeDisplayType = Number(values.activeDisplayType || 0);
-          if (activeDisplayType === 1) tftStatus.textContent = 'openHASP selected: upload layouts and fonts through the panel web interface.';
-          updateButtonStates();
           applyControlConfigValues(values);
           configStatus.textContent = '';
         })
@@ -3508,7 +3489,7 @@ const char indexhtml[] PROGMEM = R"rawliteral(
 
     function uploadTftFile() {
       const file = tftFileInput.files[0];
-      if (!file || tftUploadInProgress || activeDisplayType === 1) return;
+      if (!file || tftUploadInProgress) return;
       const nextionBaud = tftFirstUploadCheckbox.checked ? 9600 : 115200;
 
       const formData = new FormData();
@@ -4128,14 +4109,9 @@ int tftUploadProgressPercent = 0;
 long nextionSerialBaud = NEXTION_NORMAL_BAUD;
 byte tftUploadPacket[NEXTION_TFT_PACKET_SIZE];
 byte lastScreenPageId = 255;
-h5display::Backend activeDisplayBackend = h5display::Nextion;
 h5display::Receiver screenReceiver;
-h5display::TouchState screenTouchState;
-h5display::Event pendingScreenPress;
-bool hasPendingScreenPress = false;
 SemaphoreHandle_t screenTxMutex = NULL;
 bool screenRefreshPending = false; // Protected by screenTxMutex.
-bool screenCancelPending = false;  // Consumed only by the keypad task.
 byte screenPage = 0;               // Logical Nextion page, protected by screenTxMutex.
 volatile bool firmwareUploadActive = false;
 bool firmwareUploadFailed = false;
@@ -4171,7 +4147,6 @@ float clampFloatValue(float value, float minValue, float maxValue) {
 }
 
 void setMachineConfigDefaults() {
-  DISPLAY_TYPE = DEFAULT_DISPLAY_TYPE;
   ENCODER_PPR = DEFAULT_ENCODER_PPR;
   ENCODER_BACKLASH = DEFAULT_ENCODER_BACKLASH;
   AXIS_ENCODER_BACKLASH = DEFAULT_AXIS_ENCODER_BACKLASH;
@@ -4242,7 +4217,6 @@ void applyDerivedMachineConfig() {
 }
 
 void normalizeMachineConfig() {
-  if (DISPLAY_TYPE != 0 && DISPLAY_TYPE != 1) DISPLAY_TYPE = DEFAULT_DISPLAY_TYPE;
   ENCODER_PPR = clampIntValue(ENCODER_PPR, 1, 15000);
   ENCODER_BACKLASH = clampIntValue(ENCODER_BACKLASH, 0, 30000);
   AXIS_ENCODER_BACKLASH = clampIntValue(AXIS_ENCODER_BACKLASH, 0, 30000);
@@ -4296,7 +4270,6 @@ void loadMachineConfig() {
     cfg.clear();
     cfg.putInt(CFG_VERSION, CONFIG_VERSION);
   }
-  DISPLAY_TYPE = cfg.getInt(CFG_DISPLAY_TYPE, DISPLAY_TYPE);
   ENCODER_PPR = cfg.getInt(CFG_ENCODER_PPR, ENCODER_PPR);
   ENCODER_BACKLASH = cfg.getInt(CFG_ENCODER_BACKLASH, ENCODER_BACKLASH);
   AXIS_ENCODER_BACKLASH = cfg.getInt(CFG_AXIS_ENCODER_BACKLASH, AXIS_ENCODER_BACKLASH);
@@ -4367,7 +4340,6 @@ void saveMachineConfig() {
   Preferences cfg;
   cfg.begin(CONFIG_NAMESPACE);
   cfg.putInt(CFG_VERSION, CONFIG_VERSION);
-  cfg.putInt(CFG_DISPLAY_TYPE, DISPLAY_TYPE);
   cfg.putInt(CFG_ENCODER_PPR, ENCODER_PPR);
   cfg.putInt(CFG_ENCODER_BACKLASH, ENCODER_BACKLASH);
   cfg.putInt(CFG_AXIS_ENCODER_BACKLASH, AXIS_ENCODER_BACKLASH);
@@ -4556,8 +4528,6 @@ bool validateMachineConfig(String* error) {
 }
 
 bool readMachineConfigFromRequest(String* error) {
-  // Older web clients omit this new setting; preserve the stored choice.
-  if (server.hasArg("displayType") && !readIntConfigArg("displayType", &DISPLAY_TYPE, 0, 1, error)) return false;
   return
     readIntConfigArg("encoderPpr", &ENCODER_PPR, 1, 15000, error) &&
     readIntConfigArg("encoderBacklash", &ENCODER_BACKLASH, 0, 30000, error) &&
@@ -4980,8 +4950,6 @@ bool shouldConsumeKeyboardCapture(byte physicalCode, bool isPress) {
 String getMachineConfigResponse() {
   String response = "";
   response.reserve(2600);
-  appendConfigLine(&response, "displayType", DISPLAY_TYPE);
-  appendConfigLine(&response, "activeDisplayType", int(activeDisplayBackend));
   appendConfigLine(&response, "encoderPpr", ENCODER_PPR);
   appendConfigLine(&response, "encoderBacklash", ENCODER_BACKLASH);
   appendConfigLine(&response, "axisEncoderBacklash", AXIS_ENCODER_BACKLASH);
@@ -5530,10 +5498,6 @@ void setTftUploadError(const String& message, int status) {
 }
 
 bool startNextionTftUpload(long fileSize, long currentBaud) {
-  if (activeDisplayBackend != h5display::Nextion) {
-    setTftUploadError("error: Nextion TFT upload is unavailable for openHASP", 409);
-    return false;
-  }
   tftUploadLog(String("upload started, size=") + String(fileSize) + " bytes, display baud=" + String(currentBaud));
   if (fileSize <= 0) {
     setTftUploadError("error: TFT file is empty", 400);
@@ -5652,10 +5616,6 @@ void finishTftUpload() {
 
 void handleTftUpload() {
   HTTPUpload& upload = server.upload();
-  if (activeDisplayBackend != h5display::Nextion) {
-    if (upload.status == UPLOAD_FILE_START) setTftUploadError("error: Nextion TFT upload is unavailable for openHASP", 409);
-    return; // Includes END/ABORT: never enter Nextion recovery on this backend.
-  }
   if (upload.status == UPLOAD_FILE_START) {
     String filename = upload.filename;
     filename.toLowerCase();
@@ -5681,10 +5641,6 @@ void handleTftUpload() {
 }
 
 void handleTftUploadResult() {
-  if (activeDisplayBackend != h5display::Nextion) {
-    server.send(409, "text/plain", "Nextion TFT upload is unavailable for openHASP");
-    return;
-  }
   server.send(tftUploadHttpStatus, "text/plain", tftUploadMessage);
 }
 
@@ -5796,8 +5752,7 @@ void handleFirmwareUploadResult() {
 void handleStatus() {
   server.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
   server.send(200, "text/plain",
-    String("Display.type=") + String(int(activeDisplayBackend)) + "\n" +
-    "LittleFS.freeSpace=" + String(LittleFS.totalBytes() - LittleFS.usedBytes()) + "\n" +
+    String("LittleFS.freeSpace=") + String(LittleFS.totalBytes() - LittleFS.usedBytes()) + "\n" +
     "TFT.uploadActive=" + String(tftUploadActive ? 1 : 0) + "\n" +
     "TFT.uploaded=" + String(tftUploadSentSize) + "\n" +
     "TFT.size=" + String(tftUploadExpectedSize) + "\n" +
@@ -6110,11 +6065,10 @@ void requestScreenRefresh() {
 
 void setScreenPage(byte page) {
   char command[24];
-  size_t length = h5display::pageCommand(activeDisplayBackend, page, command, sizeof(command));
+  size_t length = h5display::pageCommand(page, command, sizeof(command));
   if (!length) return;
   xSemaphoreTake(screenTxMutex, portMAX_DELAY);
   screenPage = page;
-  if (activeDisplayBackend == h5display::OpenHasp) screenCancelPending = true;
   if (!tftUploadActive) Serial1.write(reinterpret_cast<const uint8_t*>(command), length);
   xSemaphoreGive(screenTxMutex);
 }
@@ -6127,7 +6081,7 @@ bool refreshScreenIfRequested() {
   screenRefreshPending = false;
   if (refresh) {
     char command[24];
-    size_t length = h5display::pageCommand(activeDisplayBackend, screenPage, command, sizeof(command));
+    size_t length = h5display::pageCommand(screenPage, command, sizeof(command));
     if (!tftUploadActive) Serial1.write(reinterpret_cast<const uint8_t*>(command), length);
   }
   xSemaphoreGive(screenTxMutex);
@@ -6136,7 +6090,7 @@ bool refreshScreenIfRequested() {
 
 void setText(const String &id, const String &text) {
   char command[1024];
-  size_t length = h5display::textCommand(activeDisplayBackend, id.c_str(), text.c_str(), command, sizeof(command));
+  size_t length = h5display::textCommand(id.c_str(), text.c_str(), command, sizeof(command));
   writeScreenBytes(command, length);
 }
 
@@ -6780,7 +6734,7 @@ bool saveIfChanged() {
 
 void beep() {
   char command[24];
-  size_t length = h5display::beepCommand(activeDisplayBackend, command, sizeof(command));
+  size_t length = h5display::beepCommand(command, sizeof(command));
   writeScreenBytes(command, length);
 }
 
@@ -8867,51 +8821,13 @@ int screenTouchKeycode(const h5display::Event& touch) {
 int readScreenEvent() {
   if (tftUploadActive) return 0;
   h5display::Event touch;
-  if (activeDisplayBackend == h5display::OpenHasp) {
-    xSemaphoreTake(screenTxMutex, portMAX_DELAY);
-    bool cancel = screenCancelPending;
-    screenCancelPending = false;
-    xSemaphoreGive(screenTxMutex);
-    if (cancel) {
-      hasPendingScreenPress = false;
-      if (screenTouchState.cancel(touch)) return screenTouchKeycode(touch);
-    }
-    if (hasPendingScreenPress) {
-      hasPendingScreenPress = false;
-      return screenTouchKeycode(pendingScreenPress);
-    }
-  }
   // Consume enough bytes for useful throughput, but yield after a bounded batch.
   for (int budget = 0; budget < 256 && Serial1.available() > 0; ++budget) {
     int value = Serial1.read();
     if (value < 0) break;
-    if (!screenReceiver.feed(activeDisplayBackend, byte(value), touch)) continue;
-    if (touch.kind == h5display::Ready || touch.kind == h5display::Page) {
-      if (touch.kind == h5display::Ready) {
-        requestScreenRefresh();
-      } else {
-        // Local BACK (and other page state messages) report the panel's page.
-        xSemaphoreTake(screenTxMutex, portMAX_DELAY);
-        screenPage = touch.page;
-        xSemaphoreGive(screenTxMutex);
-      }
-      hasPendingScreenPress = false;
-      if (screenTouchState.cancel(touch)) return screenTouchKeycode(touch);
-      continue;
-    }
-    if (activeDisplayBackend == h5display::Nextion) return screenTouchKeycode(touch);
-    if (touch.kind == h5display::UnknownTouch) {
-      // A new skin may add controls that an older H5 does not understand.
-      // Its press cannot start a machine action, but it must still release a
-      // previously held known control before being ignored.
-      if (touch.down && screenTouchState.cancel(touch)) return screenTouchKeycode(touch);
-      continue;
-    }
-    h5display::Event events[2];
-    unsigned count = screenTouchState.accept(touch, events);
-    if (!count) continue;
-    if (count == 2) { pendingScreenPress = events[1]; hasPendingScreenPress = true; }
-    return screenTouchKeycode(events[0]);
+    if (!screenReceiver.feed(byte(value), touch)) continue;
+    if (touch.kind == h5display::Touch) return screenTouchKeycode(touch);
+    if (touch.kind == h5display::Ready) requestScreenRefresh();
   }
   return 0;
 }
@@ -9901,12 +9817,10 @@ void setup() {
     webUiEventQueue = xQueueCreate(WEB_UI_EVENT_QUEUE_LENGTH, sizeof(WebUiEvent));
   }
 
-  // Both backends use the existing H5 display connector and baud rate.
-  activeDisplayBackend = DISPLAY_TYPE == 1 ? h5display::OpenHasp : h5display::Nextion;
+  // The screen, or anything else that speaks the Nextion protocol.
   screenTxMutex = xSemaphoreCreateMutex();
   configASSERT(screenTxMutex);
   Serial1.begin(NEXTION_NORMAL_BAUD, SERIAL_8N1, 44, 43);
-  if (activeDisplayBackend == h5display::OpenHasp) requestScreenRefresh();
 
   // Initialize the keyboard.
   keyboard.begin(KEY_DATA, KEY_CLOCK);
