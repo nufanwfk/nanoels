@@ -383,10 +383,19 @@ int threadSetupMaxRpm() {
   return threadMaxRpm(threadStartRoom() - 1, threadLead(), double(x.leftStop) - x.rightStop);
 }
 
+// Set, and not the wrong way around, which would be easy to miss on the screen: it shows them as
+// distances from the tool, and one that the tool is past as negative.
+bool checkThreadStops() {
+  if (z.leftStop == LONG_MAX || z.rightStop == LONG_MIN || x.leftStop == LONG_MAX || x.rightStop == LONG_MIN) return threadRefuse("Set all stops");
+  if (z.leftStop <= z.rightStop) return threadRefuse("Z left stop must be left of the right one");
+  if (x.leftStop <= x.rightStop) return threadRefuse("X up stop must be above the down stop");
+  return true;
+}
+
 bool setThreadLength(long steps) {
   threadLength = steps;
   if (dupr == 0) return threadRefuse("Set pitch");
-  if (z.leftStop == LONG_MAX || z.rightStop == LONG_MIN || z.leftStop <= z.rightStop) return threadRefuse("Set all stops");
+  if (!checkThreadStops()) return false;
   if (threadStartRoom() < 0 || (threadStopEnd() + z.originPos) * threadDirection() <= 0) return threadRefuse("Z 0 is past a Z stop");
   if (steps != 0) {
     if (steps <= 0) return threadRefuse("Thread end must be past Z 0");
@@ -423,7 +432,7 @@ void readThreadStops() {
 
 // Called when turning on.
 bool startThreadCut() {
-  if (x.leftStop == LONG_MAX || x.rightStop == LONG_MIN || x.leftStop <= x.rightStop) return threadRefuse("Set all stops");
+  if (!checkThreadStops()) return false;
   if (turnPasses <= 0 || starts < 1 || z.disabled || x.disabled) return threadRefuse("Check setup");
   if (!setThreadLength(threadLength)) return false;
   ThreadCut d = {};
