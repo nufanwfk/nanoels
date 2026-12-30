@@ -3954,7 +3954,7 @@ pcnt_unit_handle_t pulseUnits[PULSE_COUNTER_COUNT] = {};
 volatile bool pulseCountersReady = false;
 
 unsigned long saveTime = 0; // micros() of the previous Prefs write
-unsigned long spindleEncTime = 0; // micros() of the previous spindle update
+volatile unsigned long spindleEncTime = 0; // micros() of the previous spindle update
 unsigned long spindleEncTimeDiffBulk = 0; // micros() between RPM_BULK spindle updates
 unsigned long spindleEncTimeAtIndex0 = 0; // micros() when spindleEncTimeIndex was 0
 int spindleEncTimeIndex = 0; // counter going between 0 and RPM_BULK - 1
@@ -6047,8 +6047,10 @@ void setIsOnFromLoop(bool on) {
 }
 
 int getApproxRpm() {
+  // Before micros(): loop() can change it in between, and a time after now would look like a standstill.
+  unsigned long lastMoveTime = spindleEncTime;
   unsigned long t = micros();
-  unsigned long elapsedTime = t - spindleEncTime;
+  unsigned long elapsedTime = t - lastMoveTime;
   if (elapsedTime > 50000) {
     // RPM less than 10.
     spindleEncTimeDiffBulk = 0;
