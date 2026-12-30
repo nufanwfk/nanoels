@@ -701,7 +701,13 @@ bool watchThreadCut() {
     }
   }
   if (d.xOut && threadSend(&x, d.xClear)) d.xOut = false;
-  return d.ended && !d.xOut && !report.busy && !axisReport(&x).busy;
+  if (!d.ended || d.xOut || axisReport(&x).busy) return false;
+  // X is clear, so Z can leave the thread and go back from here.
+  if (d.hasLength && !d.slowed) {
+    axisSlowToStop(&z);
+    d.slowed = true;
+  }
+  return !axisReport(&z).busy;
 }
 
 // Stop. In the work X backs out first, with Z still on the thread, and only then does Z
