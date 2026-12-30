@@ -724,7 +724,15 @@ bool watchThreadCut() {
   }
   if (d.xOut && threadSend(&x, d.xClear)) d.xOut = false;
   if (!d.ended || d.xOut || axisReport(&x).busy) return false;
-  if (d.bothHands && !d.leaving && report.busy && isLeavingFaster(d.end - travel)) {
+  if (!d.bothHands) {
+    // X is clear, so Z can leave the thread and go back from here.
+    if (d.hasLength && !d.slowed) {
+      axisSlowToStop(&z);
+      d.slowed = true;
+    }
+    return !axisReport(&z).busy;
+  }
+  if (!d.leaving && report.busy && isLeavingFaster(d.end - travel)) {
     d.leaving = true;
     axisSlowToStop(&z);
   }

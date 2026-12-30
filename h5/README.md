@@ -528,7 +528,7 @@ Turn on the spindle. Operation will proceed fully automatically and the cutter w
 
 **The thread starts at Z 0.** Press Z0 with the tool at the start of the thread, and set the Z start stop far enough before it for Z to get up to speed. Set the stops as well, before starting the setup.
 
-**With a length** X starts to back out at the end of the length, and Z slows down between there and the end stop. This is easier on the lathe. Type the length (`1000` is 1.000 mm or 1.000 inch) or move the tool to the end of the thread.
+**With a length** X starts to back out at the end of the length. Once X is clear, Z slows down and goes back to the start, without going on to the end stop. The room before the end stop has to be enough for that. This is easier on the lathe. Type the length (`1000` is 1.000 mm or 1.000 inch) or move the tool to the end of the thread.
 
 **Without a length** the thread goes on to the end stop. Z stops hard there, and then X backs out.
 
