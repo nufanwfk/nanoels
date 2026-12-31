@@ -4,6 +4,6 @@
 
 Upload every file in this directory to the panel filesystem root, select `/pages.jsonl` as the startup layout, and restart the panel.
 
-Requested speeds use light purple for 1.5 seconds. The hidden `tSpeedPreview` and `tSpeedNormal` labels define this skin's preview and normal speed colours through standard Nextion `.pco` references.
+The hidden `tSpeedPreview` and `tSpeedNormal` labels are for a later version of the firmware. They define the colours for a requested speed and the normal speed, through standard Nextion `.pco` references.
 
 The pages.jsonl is an exact copy of the current panel-files/pages.jsonl reference layout. Pitch, speed and status use 32 px text, and units use 40 px text.

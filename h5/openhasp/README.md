@@ -12,8 +12,8 @@ pixels that should work:
 Each bundle includes fonts, images, `pages.jsonl`, and an actual panel capture
 named `preview.png`. See the [skin collection](skins/README.md) for the UART
 conventions and the modern skin's reserved future controls. These assets use
-the controller's existing Nextion protocol; this branch changes no NanoELS
-firmware.
+the controller's existing Nextion protocol, so the NanoELS firmware needs no
+change.
 
 The source layouts and static UART demo are in `tools/`. Regeneration reads
 the reference layout in `panel-files/` and the licensed fonts in

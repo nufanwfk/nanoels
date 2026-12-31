@@ -10,8 +10,7 @@ official openHASP release, nor of this repository. Other panels with
 800 × 480 pixels should work if they have enough memory for the fonts and images. See the
 [list of supported boards that fit](docs/screens.md#other-panels).
 
-H5 once had a second protocol for openHASP, with its own panel extension. It was removed on 2026-12-29. A
-`displayType` that is still saved is ignored.
+A `displayType` setting that an older version has saved is ignored.
 
 ## H5 to panel
 
