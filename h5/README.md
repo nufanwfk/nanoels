@@ -460,25 +460,7 @@ THREAD cuts straight or tapered threads in multiple passes, with one or more sta
 
 ### Automatic half-spheres and half-ellipses
 
-Press 🖥️`bMode` several times until `ELLI` is shown on screen. In this mode, cutter will form convex or concave half-ellipses in multiple passes.
-
-Starting operation with positive pitch forms left hemisphere, with negative pitch - right hemisphere. This ensures that X backlash doesn't affect the cut.
-
-`External` mode forms convex hemisphere (curved outward), `Internal` forms concave hemisphere (curved inward). Start and end points are the same in both cases.
-
-Set the desired pitch to a suitable value e.g. `0.07mm`. All soft limits (left, right, up, down) must be set before the operation can be started.
-
-Pressing 🖥️`mPlay` / ⌨️`Enter` guides through remaining steps:
-
-- Entering the number of passes - use numpad or 🖥️`mPlus`/`mMinus` / ⌨️`+`/`-`, confirm with 🖥️`mPlay` / ⌨️`Enter`
-- Selecting `External` or `Internal` operation - use 🖥️`m6`/`m7` / ⌨️`Left`/`Right` to change selection. Confirm with 🖥️`mPlay` / ⌨️`Enter`
-- Confirm the final `Go?` question with 🖥️`mPlay` / ⌨️`Enter`
-
-Turn on the spindle. Operation will proceed fully automatically and the cutter will return to the starting position when done. Adjusting the pitch on the fly is not supported.
-
-Operation can be stopped at any time by pressing 🖥️`mStop` / ⌨️`Esc` or using manual move buttons.
-
-Handwheels are ignored when this mode is on.
+ELLIPSE cuts half spheres, rounded corners and hollows in multiple passes. See [ELLIPSE](docs/modes/ellipse.md).
 
 ### Async mode
 
