@@ -82,16 +82,27 @@ The first flag turns the Nextion part on, see [its notes](https://github.com/nuf
 
 ### Other panels
 
-Other panels should work too, but haven't been tested. Look for one in the [list of hardware for openHASP](https://openhasp.haswitchplate.com/0.7.0/hardware/) that has all of these:
+The code of openHASP has a [settings file for every board that it supports](https://github.com/nufanwfk/openHASP/tree/nextion-emulation-with-uart/user_setups). **The skins need a panel with exactly 800 × 480 pixels and touch.** These have both:
 
-- **A screen with exactly 800 × 480 pixels.** The skins are made for this size and don't adapt to another. The size in inches doesn't matter. The list only has names, so look on the page of each panel. The Sunton ESP32-8048S043, S050 and S070 are examples with the right size.
-- **An ESP32 with PSRAM**, for the fonts and pictures of the skins. An ESP32-S3 with 8 MB is what the CrowPanel has.
-- **A touch layer**, or you can only control the lathe with the keyboard and the Web UI.
-- **Two free pins** on a connector, for `rx` and `tx`.
+| Panel | `extra_default_envs` | In the file |
+|---|---|---|
+| Elecrow CrowPanel Advance 5 inch, board version 1.3 or newer | `elecrow-s3-8048c050-advance-v13_16MB` | [`crowpanel-hmi.ini`](https://github.com/nufanwfk/openHASP/blob/nextion-emulation-with-uart/user_setups/esp32s3/crowpanel-hmi.ini) |
+| Elecrow CrowPanel Advance 7 inch, board version 1.3 or newer | `elecrow-s3-8048c070-advance-v13_16MB` | [`crowpanel-hmi.ini`](https://github.com/nufanwfk/openHASP/blob/nextion-emulation-with-uart/user_setups/esp32s3/crowpanel-hmi.ini) |
+| Sunton ESP32-8048S043C, S050C and S070C | `sunton-8048s043c_16MB`, `sunton-8048s050c_16MB`, `sunton-8048s070c_16MB` | [`sunton-esp32-s3-tft.ini`](https://github.com/nufanwfk/openHASP/blob/nextion-emulation-with-uart/user_setups/esp32s3/sunton-esp32-s3-tft.ini) |
+| Waveshare ESP32-S3-Touch-LCD-7 | `waveshare-esp32-s3-touch-lcd-7` | [`waveshare-esp32-s3-touch-lcd-7.ini`](https://github.com/nufanwfk/openHASP/blob/nextion-emulation-with-uart/user_setups/esp32s3/waveshare-esp32-s3-touch-lcd-7.ini) |
+| Waveshare ESP32-S3-Touch-LCD-4.3 | `ws_esp32_s3_touch_lcd_4p3` | [`ws_esp32_s3_touch_lcd_4p3.ini`](https://github.com/nufanwfk/openHASP/blob/nextion-emulation-with-uart/user_setups/esp32s3/ws_esp32_s3_touch_lcd_4p3.ini) |
+| Guition JC8048W550 | `guition-jc8048w50n_16MB` | [`guition-jc8048w550n.ini`](https://github.com/nufanwfk/openHASP/blob/nextion-emulation-with-uart/user_setups/esp32s3/guition-jc8048w550n.ini) |
+| Makerfabs 4.3 inch, ESP32-S3 | `makerfabs-s3-tft43-rgb` | [`makerfabs-s3-tft4x-rgb.ini`](https://github.com/nufanwfk/openHASP/blob/nextion-emulation-with-uart/user_setups/esp32s3/makerfabs-s3-tft4x-rgb.ini) |
+| BigTreeTech Panda Touch | `esp32-s3-pandatouch_8MB` | [`esp32-s3-pandatouch.ini`](https://github.com/nufanwfk/openHASP/blob/nextion-emulation-with-uart/user_setups/esp32s3/esp32-s3-pandatouch.ini) |
 
-Use the settings of that panel in the build steps above, and its own pins in `serial.json`.
+**Only the CrowPanel Advance 5 inch has been tested with the controller.** Before you buy another one, check that it has two free pins on a connector, for `rx` and `tx`.
 
-Elecrow also sells a 7 inch panel with an ESP32-P4 and 1024 × 600 pixels. The skins don't fit that one.
+In the build steps above, use the name from the table and its file. In `serial.json`, use the pins of your panel.
+
+These two don't work:
+
+- **Elecrow CrowPanel 5 and 7 inch without "Advance"** (`4MB` in the name): they have 560 kB for files, and the smallest skin needs about 660 kB.
+- **Elecrow 7 inch panel with an ESP32-P4**: it has 1024 × 600 pixels.
 
 ## Put a skin on the panel
 
