@@ -116,10 +116,10 @@ These two don't work:
    ```
 
    These pins are for a CrowPanel Advance. For [another panel](#other-panels), use two free pins of that panel.
-5. Turn off the power, and [connect the panel](#connect-the-panel).
+5. Turn off the power, [set the switches S1 and S0](#set-the-switches-s1-and-s0), and [connect the panel](#connect-the-panel).
 6. Turn it on again.
 
-The bottom line shows `Waiting for NanoELS` until the controller answers. **Don't upload the `.tft` file to a panel.** It is only for a Nextion.
+The bottom line shows `Waiting for NanoELS` until the controller answers. If it stays there, check the [switches S1 and S0](#set-the-switches-s1-and-s0) first, then the wires. **Don't upload the `.tft` file to a panel.** It is only for a Nextion.
 
 A panel doesn't beep, unlike a Nextion. To change to another skin, delete the files of the old one except `serial.json`, upload the new ones and restart the panel.
 
@@ -140,6 +140,18 @@ A Nextion takes its power and its signals from one plug. **A CrowPanel Advance n
 - **Use `UART0-IN` only for the 5 V.** Its RX and TX belong to the USB connection and the log of the panel.
 - **Measure before you plug it in.** The order of the pins isn't the same on all connectors, and a ready-made cable can have the 5 V in the wrong place.
 
+### Set the switches S1 and S0
+
+**Without this, the panel gets nothing from the controller.** Two small switches on the back of a CrowPanel Advance choose what its pins are used for, and `UART1-OUT` works in only one position:
+
+| S1 | S0 |
+|---|---|
+| **0** | **1** |
+
+- In the table that is printed on the board, this is the row `WM` (wireless module). `UART1-OUT` uses the same setting.
+- **Check them on every panel, also on a new one.** Of the author's two panels, one was set wrong.
+- Turn off the power before you change them.
+
 ### Plugs for the panel
 
 The connectors of the panel have two different sizes, so you need two 4-pin plugs with wires:
@@ -156,7 +168,7 @@ The connectors of the panel have two different sizes, so you need two 4-pin plug
 
 ### Sources
 
-This is how the 5 inch panel of the author is connected. Elecrow gives the same pins and voltages for the 7 inch. See its pages for the [5 inch](https://www.elecrow.com/wiki/CrowPanel_Advance_5.0-HMI_ESP32_AI_Display.html) and the [7 inch](https://www.elecrow.com/wiki/ESP32_Display-7.0_inch(Advance_Series)wiki.html) panel.
+This is how the 5 inch panel of the author is connected, with board version 1.3. The position of the switches is from [Elecrow's lesson about the connectors](https://elecrow.com/wiki/7.0_5_Port_Introduction_V13.html), for the 4.3, 5 and 7 inch panels. Elecrow gives the same pins and voltages for the 7 inch. See its pages for the [5 inch](https://www.elecrow.com/wiki/CrowPanel_Advance_5.0-HMI_ESP32_AI_Display.html) and the [7 inch](https://www.elecrow.com/wiki/ESP32_Display-7.0_inch(Advance_Series)wiki.html) panel.
 
 ## Other Nextion screens
 
