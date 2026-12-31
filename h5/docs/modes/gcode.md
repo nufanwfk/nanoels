@@ -16,13 +16,15 @@ The example takes 1 mm (0.039") off the radius over a length of 15 mm (0.591"). 
 
 ```gcode
 G21 G90          ; mm, positions from zero
-G0 X-11 Z-2 F120 ; 1 go to the start
-X-9              ; 2 X goes to the depth of the cut
-G1 Z15 F60       ; 3 cut towards the spindle
-X-11             ; 4 cut the shoulder and move out
-G0 Z-2 F120      ; 5 go back
+G0 X-11 Z-2 F120 ; 1 go to the start                    120 mm/min
+X-9              ; 2 X goes to the depth of the cut     120 mm/min (inherited)
+G1 Z15 F60       ; 3 cut towards the spindle            60 mm/min
+X-11             ; 4 cut the shoulder and move out      60 mm/min (inherited)
+G0 Z-2 F120      ; 5 go back                            120 mm/min
 M30              ; end
 ```
+
+The last column is the feed: 120 mm (4.72") or 60 mm (2.36") per minute. A line without an `F` inherits the last one.
 
 **`G0` isn't faster than `G1`.** Both use the last feed, `F`. Set a higher `F` for moves in the air, and set it back before the cut. See [Feed](#feed).
 
@@ -117,16 +119,16 @@ If the program comes from CAM software, change this in its settings instead.
 `G32` moves in sync with the spindle for one pass of a thread. Here `F` is the distance per turn of the spindle, so the pitch for a thread with one start.
 
 ```gcode
-G0 X-9.5 Z-5 F120         ; the depth of this pass
-G32 Z20 F1.5              ; cut to Z20
-G32 X-11 Z21.5 F1.5 DITE=1.5 ; pull the tool out
-G0 Z-5 F120               ; go back
+G0 X-9.5 Z-5 F120            ; the depth of this pass  120 mm/min
+G32 Z20 F1.5                 ; cut to Z20              1.5 mm per turn
+G32 X-11 Z21.5 F1.5 DITE=1.5 ; pull the tool out       1.5 mm per turn
+G0 Z-5                       ; go back                 120 mm/min (inherited)
 ```
 
 - **The start:** the pass waits for the right moment of the spindle's turn, so all passes cut the same groove. Start it at a distance from the work, because Z needs room to reach its speed. [THREAD](thread.md) explains how much.
 - **The end:** `G32` stops hard at its end. With `DITE=1.5` it slows down over the last 1.5 mm (0.059") instead. The pitch isn't right there, so the tool should be out of the work by then.
 - **Lines in a row** are one thread without a stop between them. `DITE` can only be in the last one.
-- **The direction** comes from the move, and `F` is always positive. Towards the spindle cuts a right-hand thread when the spindle turns forwards.
+- **The direction** comes from the move, and `F` is always positive. Every `G32` needs its own `F`. The moves after it inherit the feed from before the thread. Towards the spindle cuts a right-hand thread when the spindle turns forwards.
 - **`Thread offset`** in the Web UI moves these threads too, for example to widen a groove. See [Fitting a thread](thread.md#fitting-a-thread--spindle-offset).
 
 For a single thread, [THREAD](thread.md) is easier: it does the passes and the pull-out for you.
