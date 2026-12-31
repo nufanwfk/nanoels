@@ -87,7 +87,7 @@ If the lead-in is short, the last step of the setup shows two numbers, such as `
 - **The first number is the least** that it can cut with. Z has enough room to speed up, reach the thread, and turn back if needed.
 - **The second is the best.** It leaves more room for the sync, so that Z is on the thread the first time.
 
-With a lead-in between the two, a cut can take a few tries before it reaches the cutting point in sync. In simulations, firmware without [hardware-timed motion](../../README.md#hardware-timed-motion) needed up to about 1.5 times the least.
+With a lead-in between the two, a cut can take a few tries before it reaches the cutting point in sync.
 
 These are examples for a 2 mm (0.079") pitch, 1.2 mm (0.047") deep, with the default `Machine Config`. The first row is the diagram.
 
