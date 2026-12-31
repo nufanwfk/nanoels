@@ -5,7 +5,7 @@ openHASP panel whose firmware emulates one. H5 doesn't know the difference, and 
 pins, not those of a panel.
 
 `openhasp/` has an 800 × 480 layout for openHASP, tested on the Elecrow CrowPanel Advance 5.0-HMI ESP32 AI Display
-(model DIS02050A). The panel needs the `nextion-emulation-with-uart` branch from nufanwfk's fork of openHASP. It isn't part of an
+(model DIS02050A). The panel needs the `nextion-emulation-with-uart` branch from [nufanwfk's fork of openHASP](https://github.com/nufanwfk/openHASP). It isn't part of an
 official openHASP release, nor of this repository. Other panels of that
 size should work if they have enough memory for the fonts and images.
 

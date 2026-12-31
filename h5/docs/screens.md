@@ -5,7 +5,7 @@ The controller works with two kinds of touch screens. Both have the same functio
 | | Nextion | openHASP panel |
 |---|---|---|
 | Screen | [NX8048P050 011C Y](https://www.aliexpress.com/item/1005002457232503.html), 5 inch | CrowPanel Advance, [5 inch](https://www.elecrow.com/crowpanel-advance-5-0-hmi-esp32-ai-display-800x480-ips-artificial-intelligent-touch-screen.html) or [7 inch](https://www.elecrow.com/crowpanel-advance-7-hmi-esp32-ai-display-800x480-ai-ips-touch-screen.html) |
-| Tested | Yes | 5 inch (model DIS02050A). **Not the 7 inch yet** |
+| Tested | Yes | 5 inch (model DIS02050A). The 7 inch has settings in the firmware, but **these skins haven't been tested on it yet** |
 | Case | [h5case.step](../case/h5case.step) fits | Needs its own case |
 | Layout | One, from [h5.tft](../screen/h5.tft) | Three [skins](#skins), and you can make your own |
 | Firmware of the screen | Comes with it | [A special version of openHASP](#the-firmware-of-the-panel) that you install yourself |
@@ -46,26 +46,55 @@ Inspired by the screens of GeckoSub. All skins have the same menu with all modes
 
 ## The firmware of the panel
 
-The panel has to behave like a Nextion. **No official release of openHASP can do that.** It takes the branch `nextion-emulation-with-uart` from a fork of openHASP by nufanwfk, who also made these skins. Build the firmware for your panel from there, with this line added to its `build_flags`:
+The panel has to behave like a Nextion. **No official release of openHASP can do that.** It takes the branch `nextion-emulation-with-uart` from [nufanwfk's fork of openHASP](https://github.com/nufanwfk/openHASP), by the author of these skins.
 
-```ini
-    -D HASP_LOG_LEVEL=LOG_LEVEL_INFO
-```
+**Check the version that is printed on the board of your CrowPanel Advance.** The branch has settings for version 1.3 and newer. Older versions are wired differently.
 
-Without it, the panel writes so many log messages that it misses updates from the controller. See [the measurements](../DISPLAY_ADAPTER.md#panel-logging-and-performance).
+1. Install [PlatformIO](https://platformio.org), and get the branch.
+2. Create the file `platformio_override.ini` in its main folder:
 
-Other openHASP panels should work too, if they have 800 × 480 pixels and enough memory for the fonts and pictures. Elecrow also sells a 7 inch panel with an ESP32-P4 and 1024 × 600 pixels. The skins don't fit that one.
+   ```ini
+   [platformio]
+   extra_configs =
+       user_setups/esp32s3/crowpanel-hmi.ini
+
+   [override]
+   build_flags =
+       -D HASP_USE_UART_TRANSPORT=1
+       -D HASP_LOG_LEVEL=LOG_LEVEL_INFO
+   extra_default_envs =
+       elecrow-s3-8048c050-advance-v13_16MB
+   ```
+
+   For the 7 inch panel, use `elecrow-s3-8048c070-advance-v13_16MB`.
+3. Build it, and install it on the panel as described for openHASP:
+
+   ```sh
+   pio run -e elecrow-s3-8048c050-advance-v13_16MB
+   ```
+
+The first flag turns the Nextion part on. Without the second one, the panel writes so many log messages that it misses updates from the controller. See [the measurements](../DISPLAY_ADAPTER.md#panel-logging-and-performance).
+
+Other openHASP panels should work too, if they have an ESP32, 800 × 480 pixels and enough memory for the fonts and pictures. Elecrow also sells a 7 inch panel with an ESP32-P4 and 1024 × 600 pixels. The skins don't fit that one.
 
 ## Put a skin on the panel
 
 1. Choose a folder in [openhasp/skins](../openhasp/skins).
 2. Open the web page of the panel, and upload **all files from that folder**, except `preview.png` and the texts, to the top folder of the panel. Use the files of one skin only.
-3. Select `/pages.jsonl` as the layout to start with, and restart the panel.
-4. Connect the panel to the header `UART` of the controller: `TX` to `RX`, `RX` to `TX`, and `GND` to `GND`. The controller uses 115200 baud and 3.3 V signals.
+3. Select `/pages.jsonl` as the layout to start with.
+4. Upload one more file, `serial.json`, which turns on the connection to the controller:
+
+   ```json
+   {"enabled":true,"uart":1,"rx":<pin>,"tx":<pin>,"baud":115200}
+   ```
+
+   Replace both `<pin>` with the numbers of two free pins on a connector of your panel. The pages of Elecrow for the [5 inch](https://www.elecrow.com/wiki/CrowPanel_Advance_5.0-HMI_ESP32_AI_Display.html) and the [7 inch](https://www.elecrow.com/wiki/ESP32_Display-7.0_inch(Advance_Series)wiki.html) panel list them for each version of the board.
+5. Connect these pins to the header `UART` of the controller: `rx` of the panel to `TX`, `tx` to `RX`, and `GND` to `GND`. Both use 3.3 V signals.
+6. Restart the panel.
 
 The bottom line shows `Waiting for NanoELS` until the controller answers. **Don't upload the `.tft` file to a panel.** It is only for a Nextion.
 
-To change to another skin, delete the files of the old one, upload the new ones and restart the panel.
+A panel doesn't beep, unlike a Nextion. To change to another skin, delete the files of the old one except `serial.json`, upload the new ones and restart the panel.
 
 ## Other Nextion screens
 

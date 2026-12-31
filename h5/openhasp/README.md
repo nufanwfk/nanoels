@@ -1,7 +1,7 @@
 # NanoELS H5 skins for openHASP
 
 Three 800 × 480 panel bundles for the `nextion-emulation-with-uart` branch of
-nufanwfk's openHASP fork. It isn't part of an official openHASP release. See
+[nufanwfk's openHASP fork](https://github.com/nufanwfk/openHASP). It isn't part of an official openHASP release. See
 [Choose a screen](../docs/screens.md) for pictures and how to install them:
 
 - [NanoELS H5 default](skins/nanoels-h5-default/)
