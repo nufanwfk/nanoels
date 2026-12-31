@@ -1,6 +1,6 @@
 # Controls
 
-The controller works with its touch screen, a PS/2 keyboard, or both. Moves can also be made with a [joystick](modes/joy.md) or with electronic handwheels, and from the [Web UI](../README.md#experimental-web-control-ui).
+The controller works with its touch screen, a PS/2 keyboard, or both. Moves can also be made with a [joystick](modes/joy.md) or with electronic handwheels, and from the [Web UI](web-ui.md#control-tab).
 
 A keyboard is optional, but its keys can be felt without looking. That makes it easier to move the tool while you watch the work.
 
@@ -34,7 +34,7 @@ This is the default layout. Other [layouts for the screen](../openhasp/README.md
 | 18 | 🖥️`mBack` | ⌨️`Backspace` | Removes the last digit |
 | 19 | <img src="images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> | ⌨️`Enter` | Go: accepts a number, answers a question or starts |
 
-The names after 🖥️ are the names in the screen files. The keys can be [changed](../README.md#custom-keyboard-mapping).
+The names after 🖥️ are the names in the screen files. The keys can be [changed](web-ui.md#keyboard-tab).
 
 ## Choose a mode
 
@@ -118,7 +118,7 @@ An axis doesn't move past its [stops](#stops). A typed distance that is too long
 | `MM` | 1 mm | 0.1 mm | 0.01 mm |
 | `IN`, `TPI` | 0.1" | 0.01" | 0.001" |
 
-- **With the large step**, an arrow button that is held down moves the axis at its `Manual speed`, without pauses. `Enable continuous moves` in the Web UI turns this off.
+- **With the large step**, an arrow button that is held down moves the axis at its `Manual speed`, without pauses. `Enable continuous moves` in the [settings](web-ui.md#settings-tab) turns this off.
 - **With a smaller step**, it moves step by step with a short pause after each, so that you can stop at the right one.
 
 You can also type any other step.

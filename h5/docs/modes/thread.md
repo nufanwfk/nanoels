@@ -38,7 +38,7 @@ Press the blue mode button <img src="../images/buttons/mode.png" alt="Mode" titl
 | Step | What to enter | Details |
 |---|---|---|
 | Passes | The number of cuts to reach full depth. The first pass is the deepest, and each one after it removes less. More passes make lighter cuts. Type a number or use <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-` | [Passes](#passes) |
-| Spring passes | Extra passes at full depth, which remove what was left when the tool and the work bent under load. Enter `0` for none. The suggested number is the default, which you can change with `Spring passes` in the Web UI's `Machine Config` | [Passes](#passes) |
+| Spring passes | Extra passes at full depth, which remove what was left when the tool and the work bent under load. Enter `0` for none. The suggested number is the default, which you can change with `Spring passes` in the Web UI's `Settings` | [Passes](#passes) |
 | External or internal, and starts | <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right` changes between external and internal. <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-` changes the number of starts | |
 | Cone ratio | How much the thread tapers. For a straight thread confirm `Cone ratio 0.00000?` without typing anything | [Tapered threads](#tapered-threads) |
 | Thread length | Type it (`1000` is 1.000 mm or 1.000 inch), or move the carriage to the end of the thread now. With a length, Z slows down in the gutter. If you confirm without one, the thread goes on to the end stop, and Z stops hard there. This step is left out for tapered threads | [Setting the length](#setting-the-length) |
@@ -89,7 +89,7 @@ If the lead-in is short, the last step of the setup shows two numbers, such as `
 
 With a lead-in between the two, a cut can take a few tries before it reaches the cutting point in sync.
 
-These are examples for a 2 mm (0.079") pitch, 1.2 mm (0.047") deep, with the default `Machine Config`. The first row is the diagram.
+These are examples for a 2 mm (0.079") pitch, 1.2 mm (0.047") deep, with the default settings. The first row is the diagram.
 
 | Spindle speed | Z speeds up | Sync | Turn back | **Best** | **Least** |
 |---|---|---|---|---|---|
@@ -137,7 +137,7 @@ You can turn the spindle by hand, with pauses, for example to [pick up an existi
 
 The last step of the setup shows a speed, such as `Max 2198 RPM`. **This is only what Z can do, not a speed to cut at.** It is the highest spindle speed that Z can follow with a 10% margin, and for which the lead-in is long enough to [cut at all](#how-much-it-needs). At that speed, a cut can take a few tries before it reaches the cutting point in sync. The controller doesn't know the limits of your spindle, chuck, tool and material.
 
-For a fine thread the number can be surprisingly high, because Z moves very little per turn. With the default `Machine Config` and a lead-in of 10 mm (0.394"), 32 TPI (0.79 mm) shows about 2200 RPM. For a coarse thread or many starts, the number can be lower than the speed you want to cut at.
+For a fine thread the number can be surprisingly high, because Z moves very little per turn. With the default settings and a lead-in of 10 mm (0.394"), 32 TPI (0.79 mm) shows about 2200 RPM. For a coarse thread or many starts, the number can be lower than the speed you want to cut at.
 
 ### Setting the length
 
@@ -196,7 +196,7 @@ The cut gets wider as the tool goes in, so each pass goes less deep than the one
 
 These are depths of X, measured on the radius.
 
-Spring passes repeat the full depth at the end, to remove what was left when the tool and the work bent under load. The default is `Spring passes` in the Web UI's `Machine Config`, `0` unless changed. TURN, FACE, THREAD and DIAMOND all use it.
+Spring passes repeat the full depth at the end, to remove what was left when the tool and the work bent under load. The default is `Spring passes` in the Web UI's `Settings`, `0` unless changed. TURN, FACE, THREAD and DIAMOND all use it.
 
 **Several starts.** Each pass cuts every start once at the same depth. Then X goes deeper.
 
@@ -204,7 +204,7 @@ Spring passes repeat the full depth at the end, to remove what was left when the
 
 ![Cross-section of a groove cut in 4 passes, straight in and with an infeed angle](../images/thread-passes.png)
 
-With `Thread infeed angle` in the Web UI's `Machine Config`, each pass also moves the tool a little further along Z. The last pass is in the same place as without the angle, so the size and position of the thread don't change. Use a little less than half the angle of the tool, such as 29 degrees for a 60 degree tool or 19 for 40 degrees. `0` feeds straight in. Don't change it in the middle of a thread.
+With `Thread infeed angle` in the Web UI's `Settings`, each pass also moves the tool a little further along Z. The last pass is in the same place as without the angle, so the size and position of the thread don't change. Use a little less than half the angle of the tool, such as 29 degrees for a 60 degree tool or 19 for 40 degrees. `0` feeds straight in. Don't change it in the middle of a thread.
 
 ### Skipping passes
 

@@ -81,7 +81,7 @@ SLOT has no spring passes.
 
 In a slot that ends inside the work, chips collect at the left end. Cut a hole or a groove there first, so that the chips can break off.
 
-If there is no room for that, `Slot left reduction` in the Web UI's `Machine Config` makes each pass end a little before the one before it. The slot then ends in small steps. For example, with 0.05 mm (0.002") and 20 passes, the last pass ends 0.95 mm (0.037") before the left Z stop. The default is `0`, which cuts every pass to the stop.
+If there is no room for that, `Slot left reduction` in the Web UI's `Settings` makes each pass end a little before the one before it. The slot then ends in small steps. For example, with 0.05 mm (0.002") and 20 passes, the last pass ends 0.95 mm (0.037") before the left Z stop. The default is `0`, which cuts every pass to the stop.
 
 The setting stays until you change it, so set it back to `0` for open slots.
 

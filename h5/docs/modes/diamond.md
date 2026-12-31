@@ -36,7 +36,7 @@ Press the blue mode button <img src="../images/buttons/mode.png" alt="Mode" titl
 | Step | What to enter | Details |
 |---|---|---|
 | Passes | The number of passes to reach full depth. The first pass is the deepest. Each pass cuts both hands. Type a number or use <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-` | [Order of the cuts](#order-of-the-cuts), [passes](thread.md#passes) |
-| Spring passes | Extra passes at full depth, which remove what was left when the tool and the work bent under load. Enter `0` for none. The suggested number is the default, which you can change with `Spring passes` in the Web UI's `Machine Config` | [Passes](thread.md#passes) |
+| Spring passes | Extra passes at full depth, which remove what was left when the tool and the work bent under load. Enter `0` for none. The suggested number is the default, which you can change with `Spring passes` in the Web UI's `Settings` | [Passes](thread.md#passes) |
 | External or internal, and starts | <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right` changes between external and internal. <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-` changes the number of starts, which is the same for both hands | [Size of the diamonds](#size-of-the-diamonds) |
 | Thread length | Type it (`1000` is 1.000 mm or 1.000 inch), or move the carriage to the end of the thread. A length is required | [Setting the length](#setting-the-length) |
 | `Go?` | Turn on the spindle, if it is not already running. The screen shows the highest spindle speed, and a message if the lead-in is short at the current speed. Confirm to start the operation | [Max RPM](thread.md#max-rpm), [messages](#messages) |
@@ -82,7 +82,7 @@ DIAMOND can cut a diamond knurl with a threading tool. It is slower than a knurl
 2. **Set the number of starts.** This is the number of diamonds around the work.
 3. **Use a slow spindle.** Z moves pitch × starts for every turn, and a knurl has many starts. The last step of the setup shows the highest speed.
 
-For example, with a pitch of 1.5 mm (0.059") and 25 starts, Z moves 37.5 mm (1.476") per turn. With the default `Machine Config`, Z can follow that up to 46 RPM. At 35 RPM and 0.55 mm (0.022") deep, the best room at each end is 8.5 mm (0.34"). With 6 passes that takes 300 cuts.
+For example, with a pitch of 1.5 mm (0.059") and 25 starts, Z moves 37.5 mm (1.476") per turn. With the default settings, Z can follow that up to 46 RPM. At 35 RPM and 0.55 mm (0.022") deep, the best room at each end is 8.5 mm (0.34"). With 6 passes that takes 300 cuts.
 
 **Any number of starts works.** It depends on the pattern you want:
 

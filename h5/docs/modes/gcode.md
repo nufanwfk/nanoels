@@ -250,7 +250,7 @@ While it checks, a line with a mistake gets `error: line 12:` with the reason in
 
 **`ok` means that the line is accepted, not that the move is finished.** The controller queues several moves, so that they can join without a stop. Send one line, wait for its `ok`, then send the next.
 
-`Lines ahead` in `Machine Config` sets the length of the queue, 5 by default and 50 at most:
+`Lines ahead` in `Settings` sets the length of the queue, 5 by default and 50 at most:
 
 - **While no more than 5 moves are unfinished**, counting the one that is running, every line gets its `ok` at once.
 - **When there are more**, the `ok` for the last line waits until a move is finished. This keeps the sender from getting too far ahead.

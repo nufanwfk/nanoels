@@ -100,7 +100,7 @@ The normal display update path is the H5 Web UI. The MicroSD method is kept as a
 ## First power-up checks
 
 - Spindle direction: rotate the chuck forward manually - angle on screen should increase. If it decreases, swap `B` and `A` wires in the terminal.
-- Motor direction: try moving motors using keyboard arrows - if a motor is moving in the wrong direction, change `Invert direction` for that axis in the Web UI `Machine Config`, save and restart. You can also swap the motor leads `A+` and `A-` in the stepper driver if it is open loop.
+- Motor direction: try moving motors using keyboard arrows - if a motor is moving in the wrong direction, change `Invert direction` for that axis in the Web UI `Settings`, save and restart. You can also swap the motor leads `A+` and `A-` in the stepper driver if it is open loop.
 
 ## Rear label
 
@@ -139,7 +139,7 @@ Joystick is optional, and disabled by default in `h5.ino`. A 1-, 2-, or 3-axis p
 
 - `JSIGNAL` carries signals only: `JZ`, `JX`, `JY`, `JBUTTON`
 - Power the joystick potentiometers from `JPOWER` 5V through a resistor divider that brings the joystick supply down to about 3.3V, or use a small 3.3V regulator sharing controller `GND`; do not feed 5V into the potentiometers because the ESP32 ADC pins are not 5V analog inputs
-- Connect each potentiometer wiper to the matching `JZ`, `JX`, or `JY` signal. Leave missing axes disconnected and disable the matching `Z input enabled`, `X input enabled`, or `Y input enabled` checkbox in the Web UI `Machine Config`
+- Connect each potentiometer wiper to the matching `JZ`, `JX`, or `JY` signal. Leave missing axes disconnected and disable the matching `Z input enabled`, `X input enabled`, or `Y input enabled` checkbox in the Web UI `Settings`
 - Connect the joystick button between `JBUTTON` and `GND`
 - Leave enabled joystick axes centered while powering on. If joystick support is enabled while the joystick is unplugged or any enabled axis is not centered at startup, H5 ignores joystick input until the next restart
 - Disabled joystick axes are treated as neutral. Z and X inputs behave like proportional handwheel input for their matching machine axes. Y input adjusts pitch in modes that allow joystick pitch changes; when it is not used for pitch, Y moves the optional machine Y axis if `ACTIVE_Y` is enabled. Holding the button enables rapid motion for manual joystick moves
@@ -155,51 +155,9 @@ Scale terminals aren't used in the code yet.
 
 On the back of the case there are 2 holes for M5 threaded inserts 130mm on center.
 
-## GCode over WiFi for complex parts
+## Web UI
 
-WiFi credentials are configured in the H5 Web UI and stored in ESP32 Preferences. On first boot, or when the saved network cannot be reached, NanoEls starts a setup access point:
-
-- Network: `NanoEls-H5-Setup`
-- Password: `nanoels-h5`
-- Web UI: `http://192.168.4.1`
-
-Open the Web UI, fill in the `WiFi` section, click `Save and restart`, then connect through the IP address shown on the H5 screen or Arduino serial monitor. The Web UI can be used to save GCode files onto the controller and run them later at the machine in the GCODE mode.
-
-Firmware and screen uploads use the same Web UI described above. Anyone on the local network can access the Web UI, so only enable WiFi on a trusted network.
-
-The Web UI also has a `Machine Config` section for encoder, Z/X/Y axis, handwheel, manual stepping, and joystick parameters. Save changes only while the controller is stopped; NanoEls stores them in ESP32 Preferences and restarts to apply them.
-
-The `Keyboard` section lets you change PS/2 keyboard key-code mapping, learn key codes from the connected keyboard, and toggle showing key presses on the Nextion screen. Keyboard mapping is stored in ESP32 Preferences and takes effect without recompiling firmware. GPIO pin mapping still requires editing `h5.ino`.
-
-### Experimental Web Control UI
-
-The Web UI includes an experimental `Control` tab for phones and tablets. It can be used as an optional control surface when you prefer not to use a PS/2 keyboard or when you do not have a suitable touch Nextion screen. The controller still runs all motion logic locally on the ESP32; the browser only sends button actions and shows status.
-
-Use it with the same caution as any other machine-control input:
-
-- Treat the Web Control UI as experimental. Test every button, axis direction, stop, and mode with motors clear of the work before cutting.
-- Keep a physical power switch, emergency stop, or stepper-driver enable cutoff within reach. Do not rely on WiFi, a browser tab, or a touchscreen as the only way to stop motion.
-- Use it only on a trusted local network. Anyone who can reach the Web UI can control the machine.
-- Keep the controller stopped before changing WiFi, firmware, screen, machine config, or keyboard settings.
-- Avoid using Web Control for unattended operation. Phone sleep, browser reloads, weak WiFi, or moving out of range can interrupt the UI even though the controller has failsafes for held jog buttons.
-- Check the on-machine screen/controller state when anything looks wrong or delayed. If in doubt, stop the controller physically before continuing.
-
-UI options such as Accessibility are in the Web UI `UI` tab. They are browser-local, stored in `localStorage`, and do not use the firmware Save/Reset flow. Voice feedback uses the browser Web Speech API.
-
-GCODE runs programs that are saved in the controller. See [GCODE](docs/modes/gcode.md) for the directions of the axes, how to run a program, the supported commands and how to upload or send a program from a computer.
-
-## Custom keyboard mapping
-
-Keyboard key-code mapping is configurable from the H5 Web UI and does not require rebuilding `.bin` files.
-
-1. Open the H5 Web UI through the setup access point or the controller IP address.
-2. Keep the controller stopped.
-3. In the `Keyboard` section, use `Learn` next to an action, then press the physical keyboard key you want to assign. The learned PS/2 key code is filled in automatically.
-4. Alternatively, type a key code manually in the action's number field.
-5. Enable `Show key presses on screen` if you want the Nextion bottom line to show the last physical key code while testing a keyboard.
-6. Click `Save keyboard`. The new mapping is stored in ESP32 Preferences and takes effect immediately.
-
-`Reset keyboard` restores the firmware default mapping.
+The controller has a web page for its settings, updates, G-code programs, and for controlling the lathe from a phone, tablet or computer. On first boot it starts the WiFi network `NanoEls-H5-Setup` with the password `nanoels-h5`, and the page is at `http://192.168.4.1`. See [Web UI](docs/web-ui.md) for how to connect it to your own network, the settings to start with, and the keys of the keyboard.
 
 ## Usage manual
 
@@ -228,7 +186,7 @@ Changing direction will result in automatic backlash compensation, for example w
 
 For a fixed-distance move, the controller uses the same axis acceleration setting to speed up and slow down. It recalculates the braking point from the commanded step rate and remaining motor steps, including backlash travel. It reserves the last two steps for the starting speed or a lower speed limit.
 
-**Check the acceleration of each axis when coming from firmware without this change.** Rounding made the axes speed up more slowly than the setting before, by up to a fifth or more at high speeds, and stop getting faster above a speed of about the same number as the acceleration. Now they do what is set. If a motor loses steps or stalls, lower `Acceleration` or `Manual speed` in the `Machine Config`.
+**Check the acceleration of each axis when coming from firmware without this change.** Rounding made the axes speed up more slowly than the setting before, by up to a fifth or more at high speeds, and stop getting faster above a speed of about the same number as the acceleration. Now they do what is set. If a motor loses steps or stalls, lower `Acceleration` or `Manual speed` in the `Settings`.
 
 During spindle-synchronized cutting, the target follows the encoder. The controller stops sending pulses at the stop without planning a braking ramp into it.
 
@@ -238,7 +196,7 @@ The RMT hardware of the ESP32-S3 makes the steps of every axis, in all modes, fo
 
 Steps are handed out for 0.75 ms at a time, or one by one below 1400 steps/s, so the axes stop if the main loop, the motion task or the encoder stops. Settings, G-code and firmware are only written between moves.
 
-`Step pulses` in the `Machine Config` sets how long each step pulse is, 10 us, and the shortest gap after it, 4 us. Together they limit Z and X to 71428 steps/s. For more, use the shortest times that the manuals of both step drivers allow, but not less than 2.5 us each. Shorter pulses, and rates above 45000 steps/s, haven't been tested on hardware yet. If the pulses are too short to check the step count in time, the axis stops with an error.
+`Step pulses` in the `Settings` sets how long each step pulse is, 10 us, and the shortest gap after it, 4 us. Together they limit Z and X to 71428 steps/s. For more, use the shortest times that the manuals of both step drivers allow, but not less than 2.5 us each. Shorter pulses, and rates above 45000 steps/s, haven't been tested on hardware yet. If the pulses are too short to check the step count in time, the axis stops with an error.
 
 An axis that follows the spindle speeds up and slows down at up to its acceleration setting. The spindle can sag when a cut starts, so use the highest setting that the motor passes.
 
@@ -252,7 +210,7 @@ Use this path only when you need to change the firmware source or rebuild the `.
   - If you get a `DEADLINE_EXCEEDED` error while installing `esp32`, [see this post for a workaround](https://forum.arduino.cc/t/ide-2-3-7-now-gives-error-4-deadline-exceeded/1422321/2)
 - Install `PS2KeyAdvanced` and `WebSockets` via Arduino IDE Library Manager
 - Download [this repository](https://github.com/kachurovskiy/nanoels/archive/refs/heads/main.zip), unzip, go to `h5` directory and open `h5.ino` file in the Arduino IDE
-- Check the top constants only if you need to change firmware defaults. Encoder, Z/X/Y axis, handwheel, manual stepping, and joystick parameters can usually be changed later in the Web UI `Machine Config`; PS/2 keyboard mapping can be changed in the Web UI `Keyboard` section.
+- Check the top constants only if you need to change firmware defaults. Encoder, Z/X/Y axis, handwheel, manual stepping, and joystick parameters can usually be changed later in the Web UI `Settings`; PS/2 keyboard mapping can be changed in the Web UI `Keyboard` section.
 - Only if you change the web page in `h5.ino` or the version number: run `python3 compress_web_page.py` in the `h5` directory before compiling. It makes `web_page.h`, the compressed page that the firmware contains. Otherwise compiling stops with `Web UI data has changed`. Without Python, set `WEB_PAGE_COMPRESSED` to `false` in `h5.ino`, which makes the firmware about 109 KB larger
 - Select "ESP32S3 Dev Module" as device at the top, pick the COM port that appears when you connect the device with a USB cable
 - Leave PSRAM disabled. H5 uses GPIO35 for `Z_STEP` and GPIO36/37 for the PS/2 keyboard; those pins are also the ESP32-S3R8 Octal-PSRAM bus, so enabling OPI PSRAM prevents reliable boot.

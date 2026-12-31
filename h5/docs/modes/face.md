@@ -32,7 +32,7 @@ Press the blue mode button <img src="../images/buttons/mode.png" alt="Mode" titl
 | Step | What to enter | Details |
 |---|---|---|
 | Passes | The number of passes to reach full depth. All of them are equally deep. Type a number or use <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-` | [Passes](turn.md#passes) |
-| Spring passes | Extra passes at full depth, which remove what was left when the tool and the work bent under load. Enter `0` for none. The suggested number is the default, which you can change with `Spring passes` in the Web UI's `Machine Config` | [Passes](turn.md#passes) |
+| Spring passes | Extra passes at full depth, which remove what was left when the tool and the work bent under load. Enter `0` for none. The suggested number is the default, which you can change with `Spring passes` in the Web UI's `Settings` | [Passes](turn.md#passes) |
 | Direction | The way Z goes deeper. `Right to left` is for the face at the free end, `Left to right` for a face on the spindle side, such as the back of a flange. <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right` changes between them | [Stops](#stops) |
 | `Go?` | The screen shows how far the tool is from the start, such as `Go Z1.50 X2.00?`. **Z and X move there at the same time**, so make sure that nothing is in the way. Turn on the spindle, if it is not already running, and confirm to start the operation | |
 
@@ -70,7 +70,7 @@ With a negative pitch, the operation starts at the inner X stop and cuts outward
 
 ### Safe retract distance
 
-After each pass, Z backs out from the depth where the cut began, by `Safe retract distance` in the Web UI's `Machine Config`, 0.5 mm (0.020") unless changed.
+After each pass, Z backs out from the depth where the cut began, by `Safe retract distance` in the Web UI's `Settings`, 0.5 mm (0.020") unless changed.
 
 **Check it before you use `Left to right`.** Z then backs out towards the spindle, and the tool can hit the chuck or a shoulder behind it. If the first pass is less deep than the `Safe retract distance`, Z backs out further than the Z stop where it started. The stop doesn't prevent that.
 

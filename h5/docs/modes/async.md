@@ -70,7 +70,7 @@ Don't use the lathe's own handles or the compound. The controller doesn't see th
 
 ### Y axis
 
-Y mode needs a Y axis that is wired and set to `Y axis connected` in the Web UI's `Machine Config`. Select it with ⌨️`F10`, or with <img src="../images/buttons/mode.png" alt="Mode" title="Mode" height="22" align="top"> after ASYNC. It works like ASYNC, but moves Y.
+Y mode needs a Y axis that is wired and set to `Y axis connected` in the Web UI's `Settings`. Select it with ⌨️`F10`, or with <img src="../images/buttons/mode.png" alt="Mode" title="Mode" height="22" align="top"> after ASYNC. It works like ASYNC, but moves Y.
 
 | Keyboard | Touch screen | Effect |
 |---|---|---|

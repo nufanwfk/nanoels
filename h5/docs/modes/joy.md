@@ -6,7 +6,7 @@ Feeds Z and X with an optional joystick, like the feed levers of a manual lathe.
 
 **The joystick also works in the other modes**, where it moves the axes like the arrow buttons. Only in JOY does it feed with the spindle. See [The joystick in other modes](#the-joystick-in-other-modes).
 
-JOY needs a [joystick](../../README.md#optional-joystick) that is wired and enabled in the Web UI's `Machine Config`.
+JOY needs a [joystick](../../README.md#optional-joystick) that is wired and enabled in the [Web UI](../web-ui.md#settings-tab)'s `Settings`.
 
 ![The directions of the joystick on the left, and what the tool does on the right](../images/joy.png)
 
@@ -86,13 +86,13 @@ The first feed after you choose JOY or change the pitch starts a new thread. Aft
 ### Speeds
 
 - **Feed:** pitch × spindle speed. The controller doesn't check whether the axis can keep up. It has to stay below the `Manual speed` of the axis. For a thread, leave room before the work, because Z needs time to get up to speed.
-- **Jog and rapid:** `Normal speed` and `Rapid speed` under `Joystick` in the Web UI's `Machine Config`, for the joystick pushed all the way. They are turns of the lead screw per second, `1` and `8` unless changed, but never more than the `Manual speed`.
+- **Jog and rapid:** `Normal speed` and `Rapid speed` under `Joystick` in the [Web UI](../web-ui.md#settings-tab)'s `Settings`, for the joystick pushed all the way. They are turns of the lead screw per second, `1` and `8` unless changed, but never more than the `Manual speed`.
 
 The feed is also multiplied by the number of starts, which should be 1. The screen shows more than one after the pitch, such as `x2`. To cut a thread with several starts, use [THREAD](thread.md).
 
 ### The joystick button
 
-With `Button toggles ON/OFF` in the Web UI's `Machine Config`, a short click also turns JOY on and off, if the joystick is in the middle. It is off unless changed.
+With `Button toggles ON/OFF` in the [Web UI](../web-ui.md#settings-tab)'s `Settings`, a short click also turns JOY on and off, if the joystick is in the middle. It is off unless changed.
 
 ### The other controls
 
@@ -115,7 +115,7 @@ The arrow buttons and the electronic handwheels also work while JOY is on, witho
 
 ### If the joystick doesn't respond
 
-The controller learns the middle position when it starts. **Leave the joystick alone while you switch the controller on.** If an axis isn't centered then, the joystick is ignored until the next restart, and the screen shows a message such as `Joy Z +120 past deadband`. If an axis creeps when you let go, raise `Deadband` in the Web UI's `Machine Config`.
+The controller learns the middle position when it starts. **Leave the joystick alone while you switch the controller on.** If an axis isn't centered then, the joystick is ignored until the next restart, and the screen shows a message such as `Joy Z +120 past deadband`. If an axis creeps when you let go, raise `Deadband` in the [Web UI](../web-ui.md#settings-tab)'s `Settings`.
 
 **Never unplug the joystick while the controller is on.** The axes can start to move.
 
@@ -129,7 +129,7 @@ Don't rely on this in an emergency. Keep a physical switch within reach that cut
 
 | Message | Meaning |
 |---|---|
-| `Joystick disabled` | Enable it in the Web UI's `Machine Config` |
+| `Joystick disabled` | Enable it in the [Web UI](../web-ui.md#settings-tab)'s `Settings` |
 | `Joystick not connected` | The controller didn't find a joystick when it started |
 | `Joy Z +120 past deadband` | The joystick wasn't centered when the controller started. Restart it |
 | `Set pitch` | The pitch is 0, so nothing feeds |

@@ -30,7 +30,7 @@ Press the blue mode button <img src="../images/buttons/mode.png" alt="Mode" titl
 | Step | What to enter | Details |
 |---|---|---|
 | Passes | The number of passes to reach full depth. All of them are equally deep. Type a number or use <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-` | [Passes](#passes) |
-| Spring passes | Extra passes at full depth, which remove what was left when the tool and the work bent under load. Enter `0` for none. The suggested number is the default, which you can change with `Spring passes` in the Web UI's `Machine Config` | [Passes](#passes) |
+| Spring passes | Extra passes at full depth, which remove what was left when the tool and the work bent under load. Enter `0` for none. The suggested number is the default, which you can change with `Spring passes` in the Web UI's `Settings` | [Passes](#passes) |
 | External or internal | <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right` changes between them | [Stops](#stops) |
 | `Go?` | The screen shows how far the tool is from the start, such as `Go Z1.50 X2.00?`. **Z and X move there at the same time**, so make sure that nothing is in the way. Turn on the spindle, if it is not already running, and confirm to start the operation | |
 
@@ -70,13 +70,13 @@ With a negative pitch, the operation starts at the left Z stop and cuts to the r
 
 Each pass is the distance between the X stops ÷ the number of passes. For example, 4 passes over 2 mm (0.079") take 0.5 mm (0.020") each, which is 1 mm (0.039") off the diameter.
 
-Spring passes repeat the full depth at the end. The default is `Spring passes` in the Web UI's `Machine Config`, `0` unless changed. TURN, FACE, THREAD and DIAMOND all use it.
+Spring passes repeat the full depth at the end. The default is `Spring passes` in the Web UI's `Settings`, `0` unless changed. TURN, FACE, THREAD and DIAMOND all use it.
 
 TURN also uses the number of starts, which should be 1. With 2 starts, for example, it cuts every pass twice and feeds twice as fast. The number goes back to 1 when you leave THREAD or DIAMOND, but not when you set it in another mode.
 
 ### Safe retract distance
 
-`Safe retract distance` in the Web UI's `Machine Config` is how far X backs out after each pass, 0.5 mm (0.020") unless changed. X backs out from the depth where the cut began, so the tool stays inside the part that it has already cut. With `0`, the tool drags along the work on the way back.
+`Safe retract distance` in the Web UI's `Settings` is how far X backs out after each pass, 0.5 mm (0.020") unless changed. X backs out from the depth where the cut began, so the tool stays inside the part that it has already cut. With `0`, the tool drags along the work on the way back.
 
 **Check it before every internal operation.** In a bore, X backs out towards the center, and the back of the tool or the boring bar can hit the opposite wall.
 
