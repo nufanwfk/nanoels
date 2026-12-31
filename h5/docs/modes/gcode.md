@@ -115,6 +115,13 @@ Give the center or the radius:
 - **`I` and `K`** are the distances from the start of the arc to its center, `I` along X and `K` along Z. For example, `G3 X-10 Z10 K10` from `X0 Z0` cuts a half sphere with a radius of 10 mm (0.394") at the free end. Its center is 10 mm further towards the spindle than the start.
 - **`R`** is the radius, such as `G3 X-10 Z10 R10` for the same half sphere. A negative `R` takes the longer way around.
 
+**It is always a part of a circle, also when X and Z move by different distances.** They don't set the shape, only where on the circle the arc ends. Equal distances often make a quarter of a circle, as in the half sphere above. With different distances the arc is shorter or longer than that, or its center is somewhere else. For example, `G3 X-6 Z2 K10` from `X0 Z0` follows the same circle with a radius of 10 mm, but ends earlier: 6 mm (0.236") out and 2 mm (0.079") along.
+
+- With `I` and `K`, the end has to be on the circle around that center. If it isn't, the program doesn't start, and the message is `Arc end isn't on the arc`.
+- With `R`, the controller finds the center itself, so that the circle goes through both the start and the end.
+
+There is no command for an ellipse. Use [ELLIPSE](ellipse.md), or a program that makes the curve from many short `G1` lines.
+
 An arc with `I` or `K` that ends where it starts is a full circle.
 
 ### Programs for other lathes
