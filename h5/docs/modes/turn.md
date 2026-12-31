@@ -19,7 +19,7 @@ Pictures such as <img src="../images/buttons/go.png" alt="Go" title="Go" height=
 
 1. **Set the pitch**, which is the feed for each turn of the spindle, for example `0.1mm` (0.004"). Positive cuts from right to left. [Negative](#negative-pitch) cuts from left to right.
 2. **Set the Z stops**, one where the cut ends and the other off the end of the work. X goes to depth at the start stop, so the tool has to be clear of the work there.
-3. **Set the X stops**, one at the surface of the work and the other at full depth. See [Stops](#stops).
+3. **Set the X stops**, one at the surface of the work and the other at full depth. See [Stops](#stops). **In a bore**, check the [`Safe retract distance`](#safe-retract-distance) as well.
 
 Z 0 and X 0 aren't used.
 
@@ -58,7 +58,6 @@ The two X stops are the depth of the first and the last cut. Which one is the st
 | Internal | Closer to the center | Away from the center |
 
 - **X is measured on the radius.** With the X stops 2 mm (0.079") apart, the diameter changes by 4 mm (0.157").
-- **In a bore**, X backs out towards the center. Make sure that the back of the tool has room for that on the other side.
 - **At a shoulder**, the tool stops at the end stop in every pass, and X backs out straight along the shoulder.
 
 The stops are not locked while the operation runs. A change takes effect at once, even in the middle of a cut, so stop first.
@@ -79,6 +78,12 @@ TURN also uses the number of starts, which should be 1. With 2 starts, for examp
 
 `Safe retract distance` in the Web UI's `Machine Config` is how far X backs out after each pass, 0.5 mm (0.020") unless changed. X backs out from the depth of the pass, so the tool stays inside the part that it has already cut. With `0`, the tool drags along the work on the way back.
 
+**Check it before every internal operation.** In a bore, X backs out towards the center, and the back of the tool or the boring bar can hit the opposite wall.
+
+- **The first pass needs the most room.** If it is less deep than the `Safe retract distance`, X backs out further than the X stop where it started. The stop doesn't prevent that.
+- **To check it**, move the tool to the X start stop inside the bore, and then towards the center by the `Safe retract distance`. The back of the tool still has to be clear.
+- **In a small bore**, use a smaller distance. Set it back afterwards, because the other modes use it too.
+
 ### Changing the feed
 
 <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-` changes the pitch in small steps, and Z follows it at once. If the joystick is enabled, moving it along Y does the same. A pitch of 0 pauses the feed, with the tool still in the work. If the pitch changes its sign, the operation stops.
@@ -92,7 +97,7 @@ The first passes can be air cuts, for example when you run the operation again. 
 ![Pressed while Z goes back, Go skips the next pass. Pressed during the cut, X goes deeper at once, and the tool can hit the work on the way back](../images/turn-skip.png)
 
 - **While Z is going back:** the next pass is left out. This is the safe way. The pass after it then takes twice as much, unless the skipped one was an air cut.
-- **During the cut:** X goes to the depth of the next pass at once, and the rest of this cut is deeper. The part that was already cut stays as it was. **On the way back, X is only backed out from the new depth.** If a pass is deeper than `Safe retract distance`, the tool hits the part that is still higher, at full speed.
+- **During the cut:** X goes to the depth of the next pass while Z moves on, and the rest of this cut is deeper. The part that was already cut stays as it was. **On the way back, X is only backed out from the new depth.** If a pass is deeper than `Safe retract distance`, the tool hits the part that is still higher, at full speed.
 - **While X is backing out:** don't press it. X can go deeper instead of out.
 
 Each press skips one pass. The last one can't be skipped.
