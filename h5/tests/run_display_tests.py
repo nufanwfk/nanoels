@@ -31,19 +31,16 @@ with tempfile.TemporaryDirectory(prefix="h5-display-") as temporary:
     functions += section("const byte HEX_TO_KEYCODE", "void setModeFromUi(")
     functions += section("void beep() {", "void taskDisplay(")
     (tmp / "h5_display_functions.inc").write_text(functions)
-    cases = ["struct TextCase { const char* name; int page, id; };", "const TextCase textCases[] = {"]
+    cases = ["const char* const textCases[] = {"]
+    cases += ['"%s",' % row["name"] for row in mapping if row["live_text"]]
+    cases += ["};", "struct TouchCase { byte page, id; int action; };", "const TouchCase touchCases[] = {"]
+    known = re.findall(r"^#define (B_\w+)", source, re.M) # A layout can have buttons for other versions.
     for row in mapping:
-        if row["live_text"]:
-            cases.append('{"%s", %d, %d},' % (row["name"], row["page"], row["id"]))
-    cases += ["};", "struct TouchCase { const char* topic; byte page, id; int action; };",
-              "const TouchCase touchCases[] = {"]
-    for row in mapping:
-        if row["action"] and row["nextion_page"] is not None:
-            cases.append('{"%s", %d, %d, %s},' % (row["openhasp"], row["nextion_page"],
-                         row["nextion_component_id"], row["action"]))
+        if row["action"] in known and row["nextion_page"] is not None:
+            cases.append("{%d, %d, %s}," % (row["nextion_page"], row["nextion_component_id"], row["action"]))
     cases += ["};"]
     (tmp / "display_test_cases.inc").write_text("\n".join(cases))
-    for name in ("display_protocol_test", "display_integration_test"):
+    for name in ("display_integration_test",):
         command = shlex.split(os.environ.get("CXX", "c++"))
         command += ["-std=c++11", "-Wall", "-Wextra", "-Werror"]
         # The sketch's existing dense [index] array initializer is accepted by

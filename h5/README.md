@@ -30,14 +30,10 @@ expected to work if it meets the font, image-memory, and UART requirements. The
 package includes a panel-ready upload bundle and mappings for all live fields
 and touch actions.
 
-H5 now includes a selectable [openHASP display adapter](DISPLAY_ADAPTER.md),
-alongside the default Nextion backend. Select it in Machine Config → Display
-and save/restart. It expects a generic UART transport extension on the panel;
-that extension and openHASP board support for the Elecrow CrowPanel Advance
-5.0-HMI ESP32 AI Display (model DIS02050A) are not included here.
-The existing widgets can be rearranged without H5 changes if their page IDs
-and identities are preserved. See the adapter contract and package README for
-integration requirements and validation limits.
+The panel's firmware has to emulate a Nextion. openHASP's
+`nextion-emulation-with-uart` branch does that; it isn't included here. H5 needs no setting for it, see
+[H5 display](DISPLAY_ADAPTER.md). The widgets can be rearranged without H5 changes if they keep their pages and
+names.
 
 ### Nextion displays
 
