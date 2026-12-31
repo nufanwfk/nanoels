@@ -123,10 +123,26 @@ The length is measured from Z 0. The screen shows it, such as `Thread length 0.5
 
 ### Messages
 
-The messages are the same [as in THREAD](thread.md#messages), except for these:
-
 | Message | Meaning |
 |---|---|
+| `Set all stops` | A Z or X stop is missing |
+| `Z left stop must be left of the right one` | The Z stops are the wrong way around |
+| `X up stop must be above the down stop` | The X stops are the wrong way around |
+| `Z 0 is past a Z stop` | The start of the thread has to be between the Z stops |
+| `Thread end must be past Z 0` | The tool, or the length, is on the wrong side of the start |
+| `Thread end is past a Z stop` | The thread is too long for the stops |
+| `Pitch is too large` | Z can't follow this pitch and number of starts at any spindle speed |
 | `Not enough room past the thread` | One of the ends is too short at any speed. Move that Z stop further from the thread |
-| `Slow the spindle down` | The spindle is too fast for the room at one of the ends, or for Z |
 | `Move tool to thread end, or type length` | The carriage isn't past Z 0 |
+| `Lead-in 0.71+, best 0.95` | The least and the best room at each end. One of the ends has less than the best, so a cut can take a few tries. `best` is left out if the line is too long |
+| `Waiting for spindle` | The spindle isn't turning forward yet |
+| `Waiting for a steady speed` | Point 1 in the diagram |
+| `Slow the spindle down` | The spindle is too fast for the room at one of the ends, or for Z |
+| `Missed the start, trying again` | Point 2. X backed out before the work |
+| `Lower RPM, add lead-in, or Go to retry` | A cut missed its start 5 times, and the lead-in is shorter than the best. The controller waits for Go or Stop |
+| `Missed the start 5 times. Go to retry` | The same, but the lead-in is long enough. The spindle speed may be uneven |
+| `Not on the thread in time` | Z missed the start, and X could not back out before the work. The operation has ended |
+| `Lost the thread` | Point 3. The operation has ended |
+| `Stop the job first` | Zero, the stops, pitch, starts, the handwheels and the joystick are locked while it runs |
+
+Distances are in mm or inches. `Lead-in` is calculated for the current spindle speed.

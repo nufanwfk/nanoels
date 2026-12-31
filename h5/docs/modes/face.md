@@ -76,4 +76,11 @@ After each pass, Z backs out from the depth where the cut began, by `Safe retrac
 
 ### Messages
 
-The messages are the same [as in TURN](turn.md#messages), except that `Right to left?` or `Left to right?` replaces `External?` or `Internal?`.
+| Message | Meaning |
+|---|---|
+| `Set all stops` | A Z or X stop is missing |
+| `4 passes?` | The number of passes |
+| `1 spring pass?` | The number of spring passes |
+| `Right to left?` or `Left to right?` | The way Z goes deeper |
+| `Go Z1.50 X2.00?` | How far Z and X move to the start |
+| `Pass 2 of 5` | The current pass, with spring passes included |
