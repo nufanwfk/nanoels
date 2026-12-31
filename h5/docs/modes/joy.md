@@ -4,6 +4,8 @@ Feeds Z and X with an optional joystick, like the feed levers of a manual lathe.
 
 **JOY keeps the tool in a thread between passes.** Each new cut waits for the right spindle angle, so you can cut a thread by hand without a half-nut or a thread dial.
 
+**The joystick also works in the other modes**, where it moves the axes like the arrow buttons. Only in JOY does it feed with the spindle. See [The joystick in other modes](#the-joystick-in-other-modes).
+
 JOY needs a [joystick](../../README.md#optional-joystick) that is wired and enabled in the Web UI's `Machine Config`.
 
 ![The directions of the joystick on the left, and what the tool does on the right](../images/joy.png)
@@ -88,9 +90,18 @@ The arrow buttons and the electronic handwheels also work while JOY is on, witho
 
 ### The joystick in other modes
 
-- **Z and X** jog as when JOY is off. They do nothing while TURN, FACE, CUT, SLOT, THREAD, DIAMOND, ELLIPSE or a G-code program runs.
-- **The Y axis** changes the pitch like <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-`, except in GCODE, and while THREAD, DIAMOND or ELLIPSE runs.
-- **The button** makes jogs rapid.
+| Mode | Z and X on the joystick | Y axis of the joystick |
+|---|---|---|
+| Any mode, while it is off | Jog, faster the further you push | Changes the pitch, except in GCODE |
+| GEAR, on | X jogs. Z moves in whole turns of the spindle, so it stays in the thread | Changes the pitch, which loses the thread |
+| XGEAR, on | Z jogs. X moves in whole turns of the spindle | Changes the pitch |
+| CONE, ASYNC and Y, on | Jog | Changes the pitch |
+| TURN, FACE, CUT and SLOT, on | Nothing | Changes the pitch, which is the feed |
+| THREAD, DIAMOND, ELLIPSE and GCODE, on | Nothing | Nothing |
+
+- **To change the pitch** with the Y axis is the same as with <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-`.
+- **With the button held**, jogs are rapid.
+- **In GEAR, even a short push moves Z by at least one whole turn**, at its `Manual speed`. With a large pitch that is a big jump. The same goes for X in XGEAR.
 
 ### If the joystick doesn't respond
 
