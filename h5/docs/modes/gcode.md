@@ -154,10 +154,28 @@ Use capital letters and one command per line. Line numbers such as `N10`, commen
 
 ### Upload a file with curl
 
-This saves `part.gcode` from your computer as the program `part`. Replace the address with the IP address of your controller, which is the one you open the Web UI with. Upload while the controller is off.
+Upload while the controller is off. Fill in the first three lines:
 
 ```sh
-curl http://192.168.1.50/gcode/add --data-urlencode "name=part" --data-urlencode "gcode@part.gcode"
+LATHE=<IP address of the controller, the same as for the Web UI>
+NAME=<name on the NanoELS screen>
+FILENAME=<path to the file on your computer>
+curl "http://$LATHE/gcode/add" --data-urlencode "name=$NAME" --data-urlencode "gcode@$FILENAME"
+```
+
+For example:
+
+```sh
+LATHE=192.168.1.50
+NAME="demo program"
+FILENAME="demo.gcode"
+curl "http://$LATHE/gcode/add" --data-urlencode "name=$NAME" --data-urlencode "gcode@$FILENAME"
+```
+
+Keep the variables on their own lines. In front of `curl` on the same line, they would be empty. Or write the values straight into the command:
+
+```sh
+curl http://192.168.1.50/gcode/add --data-urlencode "name=demo program" --data-urlencode "gcode@demo.gcode"
 ```
 
 The answer is `G-code saved successfully`. The file is saved as it is, with its comments and empty lines, so the line numbers in messages match your file. A program with the same name is replaced without asking. Then start it at the lathe as [usual](#choose-the-program).
@@ -165,9 +183,9 @@ The answer is `G-code saved successfully`. The file is saved as it is, with its 
 To list the saved programs, show one or delete one:
 
 ```sh
-curl http://192.168.1.50/gcode/list
-curl -G http://192.168.1.50/gcode/get --data-urlencode "name=part"
-curl http://192.168.1.50/gcode/remove --data-urlencode "name=part"
+curl "http://$LATHE/gcode/list"
+curl -G "http://$LATHE/gcode/get" --data-urlencode "name=$NAME"
+curl "http://$LATHE/gcode/remove" --data-urlencode "name=$NAME"
 ```
 
 Anyone on the same network can do this too, because there is no password.
