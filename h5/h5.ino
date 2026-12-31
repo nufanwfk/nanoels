@@ -9073,6 +9073,7 @@ void modeJoystick() {
 }
 
 long auxSafeDistance, startOffset;
+long auxCutStart; // Where aux was as the cut of TURN or FACE began, in steps that don't change when an axis is zeroed
 void modeTurn(Axis* main, Axis* aux) {
   if (main->movingManually || aux->movingManually || turnPasses <= 0 ||
       main->leftStop == LONG_MAX || main->rightStop == LONG_MIN ||
@@ -9119,6 +9120,7 @@ void modeTurn(Axis* main, Axis* aux) {
     if (opSubIndex == 0) {
       stepToFinal(aux, auxPos);
       if (aux->pos == auxPos) {
+        auxCutStart = aux->posGlobal - aux->motorPos + aux->pos;
         opSubIndex = 1;
         spindlePosSync = spindleModulo(spindlePosGlobal - spindleFromPos(main, main->posGlobal) + startOffset * (opIndex - 1));
         return; // Instead of jumping to the next step, let spindlePosSync get to 0 first.
@@ -9153,7 +9155,14 @@ void modeTurn(Axis* main, Axis* aux) {
     }
     // Retracting the tool
     if (opSubIndex == 3) {
-      long auxTargetPos = (mode == MODE_THREAD ? auxStartStop : auxPos) + auxSafeDistance;
+      long auxTargetPos = auxStartStop;
+      if (mode != MODE_THREAD) {
+        // The next pass may have been asked for during the cut, which moved the tool deeper on the way. The
+        // part is still higher before that place, so retract from where the cut began.
+        long auxStartPos = auxCutStart - (aux->posGlobal - aux->motorPos);
+        auxTargetPos = auxForward ? min(auxPos, auxStartPos) : max(auxPos, auxStartPos);
+      }
+      auxTargetPos += auxSafeDistance;
       stepToFinal(aux, auxTargetPos);
       if (aux->pos == auxTargetPos) {
         opSubIndex = 4;
