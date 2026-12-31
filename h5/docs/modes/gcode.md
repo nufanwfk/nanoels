@@ -61,7 +61,10 @@ Don't use the lathe's own handles or the compound after this. The controller doe
 
 1. **Start the spindle.** The screen changes from `Turn on the spindle!` to `Spindle on. Go?`.
 2. **Check X and Z on the screen.** They have to match where the tool really is, because the program [only knows these positions](#zero-and-positions).
-3. **Press Go.** The controller checks the program. If the screen shows `Z 1.250 past stop, OK?`, press Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc`, or press Go again to run it anyway.
+3. **Press Go.** Before anything moves, the controller [checks the whole program](#check-before-the-start):
+   - **If it finds an error**, such as a command that it doesn't know, the program doesn't start. The screen shows the line and the reason, such as `Line 12: unsupported command G76`. Correct the program and save it again.
+   - **If a move goes past a stop**, the screen asks, for example `Z 1.250 past stop, OK?`. Press Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc`, or press Go again to run it anyway.
+   - **Otherwise** it starts right away.
 4. **Wait for the end.** The screen shows the command that is running. At the end it turns off by itself, with the tool where the program left it.
 
 **Try a new program in the air first**, with X 0 set further away from the work than it really is. The spindle has to turn for this too.
