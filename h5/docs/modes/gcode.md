@@ -38,7 +38,7 @@ Pictures such as <img src="../images/buttons/go.png" alt="Go" title="Go" height=
 2. **Open the Web UI** in a browser, and go to the `GCode` tab.
 3. **Enter a name** with at least 2 characters, paste the program and click `Save`.
 
-The program stays in the controller when the power is off. A program with the same name is replaced.
+The program stays in the controller when the power is off. A program with the same name is replaced. You can also [upload a file with curl](#upload-a-file-with-curl).
 
 ### Set up the machine
 
@@ -152,9 +152,29 @@ For a single thread, [THREAD](thread.md) is easier: it does the passes and the p
 
 Use capital letters and one command per line. Line numbers such as `N10`, comments in `( )` or after `;`, and `%` are fine. Anything else is an error, such as the cycles `G71` and `G76`.
 
-### Send a program from a computer
+### Upload a file with curl
 
-A program can also be sent line by line over the WebSocket of the Web UI, without saving it. The controller has to be in GCODE and on.
+This saves `part.gcode` from your computer as the program `part`. Replace the address with the IP address of your controller, which is the one you open the Web UI with. Upload while the controller is off.
+
+```sh
+curl http://192.168.1.50/gcode/add --data-urlencode "name=part" --data-urlencode "gcode@part.gcode"
+```
+
+The answer is `G-code saved successfully`. The file is saved as it is, with its comments and empty lines, so the line numbers in messages match your file. A program with the same name is replaced without asking. Then start it at the lathe as [usual](#choose-the-program).
+
+To list the saved programs, show one or delete one:
+
+```sh
+curl http://192.168.1.50/gcode/list
+curl -G http://192.168.1.50/gcode/get --data-urlencode "name=part"
+curl http://192.168.1.50/gcode/remove --data-urlencode "name=part"
+```
+
+Anyone on the same network can do this too, because there is no password.
+
+### Send a program line by line
+
+A program can also be sent from a computer over the WebSocket of the Web UI, without saving it. The controller has to be in GCODE and on.
 
 | Send | Effect |
 |---|---|

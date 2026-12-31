@@ -186,7 +186,7 @@ Use it with the same caution as any other machine-control input:
 
 UI options such as Accessibility are in the Web UI `UI` tab. They are browser-local, stored in `localStorage`, and do not use the firmware Save/Reset flow. Voice feedback uses the browser Web Speech API.
 
-GCODE runs programs that are saved in the controller. See [GCODE](docs/modes/gcode.md) for the directions of the axes, how to run a program, the supported commands and how to send a program from a computer.
+GCODE runs programs that are saved in the controller. See [GCODE](docs/modes/gcode.md) for the directions of the axes, how to run a program, the supported commands and how to upload or send a program from a computer.
 
 ## Custom keyboard mapping
 
