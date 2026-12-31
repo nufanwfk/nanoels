@@ -235,7 +235,7 @@ Don't rely on these in an emergency. Keep a physical switch within reach that cu
 
 ### Tapered threads
 
-Enter the cone ratio during setup, calculated [as for CONE](../../README.md#cone). After typing it, <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right` changes its sign:
+Enter the cone ratio during setup, calculated [as for CONE](cone.md#cone-ratio). After typing it, <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right` changes its sign:
 
 - **Positive:** an external thread gets thicker towards the chuck, an internal one gets narrower.
 - **Negative:** the other way around, for example for a pipe thread in the middle of a part that is cut off later.

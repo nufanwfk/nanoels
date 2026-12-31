@@ -466,14 +466,7 @@ FACE takes material off the face of the work in one or more passes. See [FACE](d
 
 ### Cone
 
-Press 🖥️`bMode` to switch to the cone mode which maintains a constant ratio of movement between the X and Z axes. Cone mode doesn't require soft limits to be set but if they are set, they are respected.
-
-Pressing 🖥️`mPlay` / ⌨️`Enter` guides through the setup:
-
-- Enter cone ratio which is calculated as `(major_diameter - minor_diameter) / length`, see [this spreadsheet for most used values](https://docs.google.com/spreadsheets/d/1l0FUMtlWUjPywN9j94DOL84lB8dFrvdRWZIffT2NoHA/edit?usp=sharing). Confirm with 🖥️`mPlay` / ⌨️`Enter` For the opposite slope, press 🖥️`m6`/`m7` or ⌨️`Left`/`Right` after typing the number to make it negative
-- Select `External` or `Internal` cone - use 🖥️`m6` and 🖥️`m7` to change selection. Confirm with 🖥️`mPlay` / ⌨️`Enter`
-
-Turn on the spindle. Pitch can be adjusted on the fly using 🖥️`mPlus`/`mMinus` / ⌨️`+`/`-`. It's convenient to cut multiple cone passes with 🖥️`tPitch` / ⌨️`R` moving the tool in using manual move buttons.
+CONE turns a taper: X moves along with Z at a fixed ratio. See [CONE](docs/modes/cone.md).
 
 ### Automatic cut-off
 
