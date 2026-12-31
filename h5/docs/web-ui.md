@@ -106,7 +106,9 @@ The settings are in groups that open with a click. Every setting has its own exp
 - **`Lead screw pitch`:** how far the axis moves for one turn of its screw, in mm. For an inch screw it is 25.4 ÷ TPI, for example 3.175 for 8 TPI.
 - **`Motor steps per rev`:** steps for one turn of the screw, which is steps of the motor × microsteps × ratio of the gears or pulleys. For example, 200 × 4 = 800.
 - **`Invert direction`**, if an axis goes the wrong way.
-- **`Backlash`:** the play when the axis changes direction. Measure it with a dial indicator: move one way, set the indicator to 0, and then move back until it starts to move.
+- **`Backlash`:** the play when the axis changes direction. See [how to measure it](motion.md#backlash).
+
+[How the axes move](motion.md) explains the speeds and the acceleration.
 
 Then check each axis with a dial indicator or a caliper: does a move of 10 mm (0.394") really move 10 mm?
 

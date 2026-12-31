@@ -180,25 +180,7 @@ Each mode has its own page with a diagram, the steps to use it, and the details:
 | [GCODE](docs/modes/gcode.md) | Runs programs that are saved in the controller |
 | [ASYNC and Y](docs/modes/async.md) | Moves Z or the optional Y axis at a steady speed without the spindle |
 
-### Backlash and acceleration
-
-Changing direction will result in automatic backlash compensation, for example with backlash `0.65mm` and step `0.1mm`, first move in the opposite direction will result in lead screw turning `0.75mm`. Tool should still only move `0.1mm` assuming backlash is uniform and is specified correctly.
-
-For a fixed-distance move, the controller uses the same axis acceleration setting to speed up and slow down. It recalculates the braking point from the commanded step rate and remaining motor steps, including backlash travel. It reserves the last two steps for the starting speed or a lower speed limit.
-
-**Check the acceleration of each axis when coming from firmware without this change.** Rounding made the axes speed up more slowly than the setting before, by up to a fifth or more at high speeds, and stop getting faster above a speed of about the same number as the acceleration. Now they do what is set. If a motor loses steps or stalls, lower `Acceleration` or `Manual speed` in the `Settings`.
-
-During spindle-synchronized cutting, the target follows the encoder. The controller stops sending pulses at the stop without planning a braking ramp into it.
-
-### Hardware-timed motion
-
-The RMT hardware of the ESP32-S3 makes the steps of every axis, in all modes, for G-code and for manual moves. The main loop only decides how the axes move, through `axis_motion.h`. In a taper, X follows the steps that Z really made. `ASYNC` and `Y` speed up and slow down like the other moves, and go no faster than the manual speed. The modes work as before, but moves between cuts are quicker, as they now reach the manual speed. A move can follow the spindle at any speed, both ways. A new pitch, feed or stop takes effect while the axis moves, without a stop.
-
-Steps are handed out for 0.75 ms at a time, or one by one below 1400 steps/s, so the axes stop if the main loop, the motion task or the encoder stops. Settings, G-code and firmware are only written between moves.
-
-`Step pulses` in the `Settings` sets how long each step pulse is, 10 us, and the shortest gap after it, 4 us. Together they limit Z and X to 71428 steps/s. For more, use the shortest times that the manuals of both step drivers allow, but not less than 2.5 us each. Shorter pulses, and rates above 45000 steps/s, haven't been tested on hardware yet. If the pulses are too short to check the step count in time, the axis stops with an error.
-
-An axis that follows the spindle speeds up and slows down at up to its acceleration setting. The spindle can sag when a cut starts, so use the highest setting that the motor passes.
+[How the axes move](docs/motion.md) explains speeds, acceleration, backlash and step pulses, how to find the right values, and the errors that stop the controller.
 
 ## Self-compile firmware with Arduino IDE
 

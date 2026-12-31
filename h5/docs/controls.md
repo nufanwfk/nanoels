@@ -179,3 +179,4 @@ When the mode shows `ESTOP`, the controller has stopped for good. Turn it off an
 | `Off during manual move` | Stop was pressed while an axis was being moved with the NanoELS controls |
 | `Requested position outside machine` | A move was longer than `Max travel` in the settings |
 | `Unable to mark origin`, `Unable to turn on/off` | The controller was too busy to start or stop safely |
+| `Lost position, restart and set zero.` and others about motion | See [how the axes move](motion.md#when-the-controller-stops-with-an-error) |
