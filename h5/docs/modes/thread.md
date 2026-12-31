@@ -157,7 +157,7 @@ The thread can end in a gutter, right at the Z end stop, or anywhere in between:
 
 | End of the thread | Z | X |
 |---|---|---|
-| Length set, enough gutter | Slows down at its `Acceleration` setting | Backs out from the end of the thread. This is the diagram |
+| Length set, enough gutter | Follows the spindle until X is clear. Then it slows down at its `Acceleration` setting and goes back to the start. In a long gutter it doesn't go on to the end stop | Backs out from the end of the thread. This is the diagram |
 | Length set, short gutter | Slows down harder. The shorter the gutter, the harder | Backs out from the end of the thread. X can still be backing out when Z stops, but in the gutter the tool is already clear of the work |
 | No gutter, or no length set | Follows the spindle up to the end stop and stops hard there | Backs out after Z has stopped |
 
@@ -300,6 +300,8 @@ If your lathe has a compound, you can line up the tool with that instead of the 
 | Message | Meaning |
 |---|---|
 | `Set all stops` | A Z or X stop is missing |
+| `Z left stop must be left of the right one` | The Z stops are the wrong way around |
+| `X up stop must be above the down stop` | The X stops are the wrong way around |
 | `Z 0 is past a Z stop` | The start of the thread has to be between the Z stops |
 | `Thread end must be past Z 0` | The tool, or the length, is on the wrong side of the start |
 | `Thread end is past a Z stop` | The thread is too long for the stops |
