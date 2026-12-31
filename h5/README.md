@@ -462,9 +462,7 @@ TURN takes material off the outside or the inside of the work in multiple passes
 
 ### Automatic facing
 
-Press 🖥️`bMode` to switch to the automatic facing mode which is usually used to take large amount of material from the face of the part in 1 or more passes.
-
-It's set up in the same way as [TURN](docs/modes/turn.md). When running, passes are made along the face instead of the side of the part. Negative pitch will make facing start from the inside.
+FACE takes material off the face of the work in one or more passes. See [FACE](docs/modes/face.md).
 
 ### Cone
 

@@ -1,6 +1,6 @@
 # TURN: automatic turning
 
-Takes material off the outside of the work, or out of a bore, in several passes. Z feeds along the work, and X goes deeper with each pass. To cut along the face instead, use FACE.
+Takes material off the outside of the work, or out of a bore, in several passes. Z feeds along the work, and X goes deeper with each pass. To cut along the face instead, use [FACE](face.md).
 
 ![One pass of external turning, with the four passes in the work and the path of the tool below it](../images/turn.png)
 
@@ -39,7 +39,7 @@ Press the blue mode button <img src="../images/buttons/mode.png" alt="Mode" titl
 The spindle should already be running before you confirm `Go?`. The operation is automatic, and the screen shows the progress, such as `Pass 2 of 5`. Spring passes are included. When it is done, the tool moves back to the stops where it started.
 
 - **To change the feed** during a cut, press <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-`. See [Changing the feed](#changing-the-feed).
-- **To skip a pass**, press Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter` **while Z is going back**. Pressed during a cut, it can make the tool [hit the work](#skipping-passes).
+- **To skip a pass**, press Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter`, best while Z is going back. See [Skipping passes](#skipping-passes).
 - **To stop**, press Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc`. **Both axes stop at once, with the tool still in the work.** See [Stopping](#stopping).
 
 The handwheels do nothing while it runs.
@@ -76,7 +76,7 @@ TURN also uses the number of starts, which should be 1. With 2 starts, for examp
 
 ### Safe retract distance
 
-`Safe retract distance` in the Web UI's `Machine Config` is how far X backs out after each pass, 0.5 mm (0.020") unless changed. X backs out from the depth of the pass, so the tool stays inside the part that it has already cut. With `0`, the tool drags along the work on the way back.
+`Safe retract distance` in the Web UI's `Machine Config` is how far X backs out after each pass, 0.5 mm (0.020") unless changed. X backs out from the depth where the cut began, so the tool stays inside the part that it has already cut. With `0`, the tool drags along the work on the way back.
 
 **Check it before every internal operation.** In a bore, X backs out towards the center, and the back of the tool or the boring bar can hit the opposite wall.
 
@@ -94,11 +94,12 @@ Z only moves when the spindle turns. If the spindle stops during a cut, Z waits.
 
 The first passes can be air cuts, for example when you run the operation again. Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter` skips a pass, but what happens depends on when you press it:
 
-![Pressed while Z goes back, Go skips the next pass. Pressed during the cut, X goes deeper at once, and the tool can hit the work on the way back](../images/turn-skip.png)
+![Pressed while Z goes back, Go skips the next pass. Pressed during the cut, it makes the rest of the cut deeper, and X backs out from where the cut began](../images/turn-skip.png)
 
-- **While Z is going back:** the next pass is left out. This is the safe way. The pass after it then takes twice as much, unless the skipped one was an air cut.
-- **During the cut:** X goes to the depth of the next pass while Z moves on, and the rest of this cut is deeper. The part that was already cut stays as it was. **On the way back, X is only backed out from the new depth.** If a pass is deeper than `Safe retract distance`, the tool hits the part that is still higher, at full speed.
-- **While X is backing out:** don't press it. X can go deeper instead of out.
+- **While Z is going back, or X is backing out:** the next pass is left out. The pass after it then takes twice as much, unless the skipped one was an air cut.
+- **During the cut:** X goes to the depth of the next pass while Z moves on, and the rest of this cut is deeper. The part before that stays higher, and the next pass takes twice as much there. X backs out from where the cut began, so the tool clears the higher part on the way back.
+
+**During the cut, X goes deeper at its `Manual speed`, not at the feed.** If the tool is in the material, wait until Z is going back.
 
 Each press skips one pass. The last one can't be skipped.
 

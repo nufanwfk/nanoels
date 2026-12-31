@@ -208,7 +208,7 @@ With `Thread infeed angle` in the Web UI's `Machine Config`, each pass also move
 
 ### Skipping passes
 
-Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter` during the operation works differently from [TURN](turn.md#skipping-passes) and FACE, where X goes to the depth of the next pass at once:
+Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter` during the operation works differently from [TURN](turn.md#skipping-passes) and [FACE](face.md), where X goes to the depth of the next pass at once:
 
 | Thread | What Go does |
 |---|---|
