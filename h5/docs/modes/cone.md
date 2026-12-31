@@ -93,6 +93,8 @@ You can move X and Z with the NanoELS controls while CONE is on. The feed waits 
 - **Moving X** changes the depth of the whole cone. This is how you set the depth of the next cut.
 - **Moving Z changes the depth as well**, because X doesn't follow when you move Z this way. For example, with a ratio of 0.1, moving Z by 10 mm (0.394") changes the depth by 0.5 mm (0.020"). To go back to the start, reverse the pitch instead.
 
+**A typed distance is ignored while CONE is on.** An arrow button then only makes one normal step. For an exact depth, set the step first, for example to 0.1 mm (0.004"), and press the arrow button as often as you need.
+
 **Don't use the lathe's own handles.** The controller doesn't see those moves, and its position is then wrong. The same goes for the compound: it moves the tool, but the X and Z positions on the screen don't change.
 
 To know how deep you are, use the X position on the screen. It is only comparable at the same Z, such as at the same Z stop.

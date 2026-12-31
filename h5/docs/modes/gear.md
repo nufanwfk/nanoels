@@ -52,7 +52,7 @@ Set the pitch and a Z stop at the end of the thread, press Go, and leave GEAR on
 
 1. **Cut.** Z follows the spindle up to the Z stop.
 2. **Move X out** of the work with the NanoELS controls.
-3. **Move Z back** with the NanoELS controls. Hold the button until the tool is well before the start of the thread. Z moves in whole turns, so the tool stays in the thread.
+3. **Move Z back** with the NanoELS controls. **Hold the arrow button** until the tool is well before the start of the thread. Z moves in whole turns, so the tool stays in the thread. [Typing a distance](#typed-distances) doesn't work here.
 4. **Move X in** to the next depth. **Z follows the spindle again as soon as you let go of its button**, so X has to be in before the tool reaches the work. Go back further if you need more time.
 5. **Cut again.**
 
@@ -79,6 +79,13 @@ The controller remembers which spindle angle belongs to which place of the axis,
 While the mode is on, the NanoELS controls move this axis in whole turns of the spindle: at least the step that is set, rounded up to a multiple of pitch × starts. For example, with a step of 1 mm (0.039") and a pitch of 0.75 mm (0.030"), each step is 1.5 mm (0.059"). With a pitch of 6 mm (0.236"), it is 6 mm. The joystick and the electronic handwheel also move it at least one whole turn at a time.
 
 Other moves are not rounded: those of the other axis, and all moves while the mode is off.
+
+### Typed distances
+
+**A typed distance is ignored while the mode is on.** If you type `60000` for 60 mm and press an arrow button, that only makes one normal step, and the axis goes on following the spindle. This is the same for X and Z.
+
+- **For a long way back**, hold the arrow button.
+- **For an exact depth**, set the step first, for example to 0.1 mm (0.004"), and press the arrow button as often as you need. The step is used for both axes.
 
 ### Stops
 
