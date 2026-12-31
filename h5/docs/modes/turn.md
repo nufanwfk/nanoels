@@ -81,8 +81,8 @@ TURN also uses the number of starts, which should be 1. With 2 starts, for examp
 **Check it before every internal operation.** In a bore, X backs out towards the center, and the back of the tool or the boring bar can hit the opposite wall.
 
 - **The first pass needs the most room.** If it is less deep than the `Safe retract distance`, X backs out further than the X stop where it started. The stop doesn't prevent that.
-- **To check it**, move the tool to the X start stop inside the bore, and then towards the center by the `Safe retract distance`. The back of the tool still has to be clear.
-- **In a small bore**, use a smaller distance. Set it back afterwards, because the other modes use it too.
+- **Check it before you set the X start stop**, because you can't move past the stop by hand. With the spindle off and the tool in the bore, touch the surface, and then move X towards the center by the `Safe retract distance`. The back of the tool still has to be clear.
+- **In a small bore**, use a smaller distance. Set it back afterwards, because FACE, THREAD and DIAMOND use it too.
 
 ### Changing the feed
 
