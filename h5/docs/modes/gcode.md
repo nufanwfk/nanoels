@@ -26,7 +26,7 @@ M30              ; end
 
 The last column is the feed: 120 mm (4.72") or 60 mm (2.36") per minute. A line without an `F` inherits the last one.
 
-**`G0` isn't faster than `G1`.** Both use the last feed, `F`. Set a higher `F` for moves in the air, and set it back before the cut. See [Feed](#feed).
+**`G0` and `G1` do the same thing.** On many other machines `G0` moves at full speed, but here both use the last feed, `F`. Set a higher `F` for moves in the air, and set it back before the cut. See [Feed](#feed).
 
 ## Workflow
 
@@ -137,7 +137,7 @@ For a single thread, [THREAD](thread.md) is easier: it does the passes and the p
 
 | Command | Meaning |
 |---|---|
-| `G0`, `G1` | Straight move, both with the feed `F` |
+| `G0`, `G1` | Straight move with the feed `F`. Both do the same thing |
 | `G2`, `G3` | [Arc](#arcs) |
 | `G32` | One pass of a [thread](#threads) |
 | `X`, `Z`, `Y` | On a line without a `G`: the same kind of move as the last one. `Y` needs the optional Y axis, and can't be in an arc |
