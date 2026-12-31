@@ -40,7 +40,7 @@ Press Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" ali
 - **To set the depth**, move the other axis with the NanoELS controls. This works at any time.
 - **To stop**, press Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc`. The axis stops at once, with the tool still in the work.
 
-**Don't press Stop while you move an axis.** The controller then shows `Off during manual move` and has to be restarted.
+Stop works at any time while the axis follows the spindle. **The one exception is while you are moving an axis yourself**, for example with an arrow button held down. Let go of the control first, and then press Stop. Otherwise the controller shows `Off during manual move` and has to be restarted.
 
 ### Cut a thread by hand
 
@@ -113,4 +113,4 @@ Don't rely on this in an emergency. Keep a physical switch within reach that cut
 | `ON` | The axis follows the spindle |
 | `OFF` | It doesn't |
 | `SYN` | The axis waits for the right spindle angle |
-| `Off during manual move` | Stop was pressed while an axis was moving. Restart the controller |
+| `Off during manual move` | Stop was pressed while you were moving an axis with the NanoELS controls. Restart the controller |

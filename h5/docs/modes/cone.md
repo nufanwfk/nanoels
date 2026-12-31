@@ -51,7 +51,7 @@ Move X first, and reverse the pitch afterwards. The tool sets off as soon as the
 - **To change the feed**, press <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-`. See [Changing the feed](#changing-the-feed).
 - **To stop**, press Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc`. Both axes stop at once, with the tool still in the work.
 
-**Don't press Stop while you move an axis.** The controller then shows `Off during manual move` and has to be restarted.
+Stop works at any time while the tool cuts. **The one exception is while you are moving an axis yourself**, for example with an arrow button held down. Let go of the control first, and then press Stop. Otherwise the controller shows `Off during manual move` and has to be restarted.
 
 ## Details
 
@@ -127,4 +127,4 @@ Don't rely on this in an emergency. Keep a physical switch within reach that cut
 | `Use ratio 0.1?` | The cone ratio that is used if you confirm |
 | `External?` or `Internal?` | The side that is cut. Confirming it starts the feed |
 | `Cone ratio 0.1` | CONE is on, with this ratio |
-| `Off during manual move` | Stop was pressed while an axis was moving. Restart the controller |
+| `Off during manual move` | Stop was pressed while you were moving an axis with the NanoELS controls. Restart the controller |
