@@ -4,7 +4,11 @@ Cuts a quarter of a circle or an ellipse between the Z and X stops, in several p
 
 ![Rounding the end of a bar in 4 passes, with the corner enlarged and the path of the tool](../images/ellipse.png)
 
-The diagram shows a half sphere at the free end of a bar. On the right, the corner is enlarged, and up is into the work. Every pass is a curve of the same shape, a little larger than the one before. It has the same four steps:
+The diagram shows a half sphere at the free end of a bar. On the right, the corner is enlarged, and up is into the work. The pitch is negative here, so the tool cuts from left to right. With a positive pitch it cuts from right to left.
+
+**Every pass is a smaller copy of the final curve, in the same corner between the stops.** With 4 passes, the first one has 1/4 of the final size, then 1/2, 3/4 and the full size. So each pass starts further from the Z end stop and goes deeper than the one before. The black line is pass 3.
+
+Every pass has the same four steps:
 
 1. **Go to the start of the pass.** X is at its start stop. Z goes to where this curve begins.
 2. **Cut.** Z and X follow the spindle together along the curve, up to the Z end stop.
@@ -68,7 +72,7 @@ Passes can't be skipped. The electronic handwheels and the joystick do nothing w
 
 ### Passes
 
-The first pass is a small curve in the corner. Each pass grows by the same amount, up to the full size.
+The first pass is a small curve in the corner. Each pass grows by the same amount, up to the full size. The passes aren't the final curve moved outwards, so the depth of the cut changes along the way.
 
 **The heaviest part of a cut depends on the shape:**
 
