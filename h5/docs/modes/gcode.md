@@ -155,7 +155,8 @@ G0 Z-5                       ; go back                 120 mm/min (inherited)
 - **Only one start:** a program can't cut a thread with several starts. Both usual ways cut the first groove again, without a message:
   - `Q`, the start angle on many other lathes, is ignored.
   - A start point that is one pitch further along Z makes no difference, because NanoELS keeps the groove in the same place wherever a pass starts. Use [THREAD](thread.md) for several starts.
-- **`Thread offset`** in the Web UI moves these threads too, for example to widen a groove. See [Fitting a thread](thread.md#fitting-a-thread--spindle-offset).
+- **Running it again** cuts the same groove, also after a stop, another program or a new Z 0. The work has to stay in the chuck, and the `F` has to be the same. The groove is lost if the controller misses a movement: the spindle turned while the power was off, Z was moved with the lathe's own handle, or a motor or the encoder lost steps. Holding Stop for more than 3 seconds also resets it, together with the stops, X 0 and Z 0.
+- **To move the groove a little**, for example to widen it, set a `Thread offset` in the Web UI and run the program again. The program and Z 0 stay the same. The offset has to be smaller than the pitch that is set on the screen, even though the program doesn't use that pitch. A new Z 0 moves the ends of the thread, but not the groove. See [Fitting a thread](thread.md#fitting-a-thread--spindle-offset).
 
 For a single thread, [THREAD](thread.md) is easier: it does the passes and the pull-out for you.
 
