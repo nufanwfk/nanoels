@@ -11,7 +11,8 @@
 // The speed changes with the accelerations of the axes. Where the direction changes, no axis
 // changes its speed by more than its start speed, which it can do at once.
 //
-// This is the stock version. It moves the targets, and moveAxis() makes the steps.
+// This version works out where the path is by now, and the hardware moves the axes along with that, see
+// axisGuide().
 #pragma once
 #include <atomic>
 
@@ -31,14 +32,15 @@ int pathPending();
 // Slow down and wait, for example while the spindle stands still.
 void pathHold(bool hold);
 
-// ---------------------------------------------------------------- stock version
+// ---------------------------------------------------------------- hardware version
 
-bool stepToContinuous(Axis* a, long newPos);
-bool stepTo(Axis* a, long newPos, bool continuous);
+bool stepToFinal(Axis* a, long newPos);
 
 const int PATH_SIZE = 64;
 const float PATH_ACCELERATION = 0.5;        // Part of the acceleration for changing the speed.
 const float PATH_CORNER_ACCELERATION = 0.4; // Part of it for changing the direction.
+
+const float PATH_TURN_SPEED = 100;          // Steps per second of an axis that turns around. It needs a moment for that.
 
 const float PATH_LAG = 4;     // Steps that an axis may be behind before the path waits for it,
 const float PATH_LAG_STOP = 12; // more and more up to here.
@@ -62,7 +64,13 @@ struct PathMotion {
   std::atomic<bool> hold{false};
   // Of the piece that is moving.
   bool started = false, takingUp = false;
-  float at = 0, speed = 0;
+  float at = 0, speed = 0, acceleration = 0;
+  float pace = 1; // Part of the speed that it really goes at, while it waits for an axis.
+  // How far each axis goes in one direction, as Axis::pos + Axis::originPos, and which. Without a stop and
+  // from the piece that is moving now.
+  long runEnd[PATH_AXES];
+  int runWay[PATH_AXES] = {}; // 0 is not at all.
+  uint32_t runHead, runTail;  // For which it was found.
   unsigned long lastUs = 0;
 };
 PathMotion path;
@@ -113,6 +121,7 @@ float pathCornerSpeed(const PathPiece& a, const PathPiece& b) {
     const Axis* axis = pathAxis(i);
     int direction = b.part[i] > 0 ? 1 : b.part[i] < 0 ? -1 : 0;
     if (axis->backlashSteps > 0 && direction != 0 && direction != path.direction[i]) return 0;
+    if (direction != 0 && direction != path.direction[i]) speed = min(speed, PATH_TURN_SPEED / max(fabsf(a.part[i]), fabsf(b.part[i])));
     float change = fabsf(b.part[i] - a.part[i]);
     if (change < 1e-9f) continue;
     speed = min(speed, axis->speedStart / change);
@@ -183,6 +192,32 @@ void cancelPath() {
   path.tail = path.head.load();
   path.started = path.takingUp = false;
   path.speed = 0;
+  for (int& way : path.runWay) way = 0;
+}
+
+// An axis that has got to the end of its run still has to stop before it can turn around, which takes the
+// hardware some 15 ms. Until then its run stays.
+void findPathRuns(uint32_t tail) {
+  uint32_t head = path.head.load();
+  for (int i = 0; i < PATH_AXES; i++) {
+    const Axis* a = pathAxis(i);
+    if (path.runWay[i] != 0 && a->pos + a->originPos == path.runEnd[i] && isAxisAtRest(a)) path.runWay[i] = 0;
+    else if (path.runWay[i] != 0 && path.runHead == head && path.runTail == tail) continue;
+    for (uint32_t k = tail; k != head; k++) {
+      const PathPiece& p = path.pieces[k % PATH_SIZE];
+      if (k != tail && p.cornerSq == 0) break;
+      int way = p.part[i] > 0 ? 1 : p.part[i] < 0 ? -1 : 0;
+      if (path.runWay[i] == 0) {
+        if (way == 0 || a->pos + a->originPos == p.end.pos[i]) break; // Nothing to do in this piece.
+        path.runWay[i] = way;
+      }
+      if (way == 0) continue;
+      if (way != path.runWay[i]) break;
+      path.runEnd[i] = p.end.pos[i];
+    }
+  }
+  path.runHead = head;
+  path.runTail = tail;
 }
 
 // Whether the axes have made all the steps.
@@ -206,22 +241,26 @@ bool pathTakeUp(const PathPiece& p) {
     if (axis->pos == first && axis->pendingPos == 0) continue;
     if (!path.takingUp && (forward ? axis->motorPos >= axis->pos : axis->motorPos <= axis->pos - axis->backlashSteps)) continue;
     axis->speedMax = axis->speedManualMove;
-    stepTo(axis, first, false); // The path itself isn't made by the hardware yet.
+    stepToFinal(axis, first);
     done = false;
   }
   path.takingUp = !done;
   return done;
 }
 
-// The path has the limits of speed and acceleration. With its own ramp, moveAxis() would fall
-// behind after a corner. So set its speed, with a little more to catch up.
-void pathStep(Axis* a, long pos, float part) {
-  a->speedMax = LONG_MAX;
-  a->speed = 1.25f * fabsf(part) * path.speed + a->speedStart;
-  stepToContinuous(a, pos);
+// Go along with this piece.
+void pathGuide(int i, const PathPiece& p) {
+  if (path.runWay[i] == 0) return;
+  Axis* a = pathAxis(i);
+  if (p.part[i] * path.runWay[i] < 0) {
+    // The path has turned around already.
+    axisGuide(a, path.runEnd[i], path.runEnd[i], 0, 0);
+    return;
+  }
+  axisGuide(a, path.runEnd[i], p.start.pos[i] + double(p.part[i]) * path.at, p.part[i] * path.speed * path.pace, p.part[i] * path.acceleration * path.pace);
 }
 
-// Called by loop() before moveAxis().
+// Called by loop() before serviceAxisMotion().
 void servicePath() {
   if (!isOn) {
     if (pathBusy() || path.started) cancelPath();
@@ -237,11 +276,13 @@ void servicePath() {
     if (path.speed == 0) {
       if (!path.takingUp && !pathArrived(p->start)) return;
       if (!pathTakeUp(*p)) return;
+      for (int& way : path.runWay) way = 0;
       path.at = 0;
       path.lastUs = now;
     }
     path.started = true;
   }
+  findPathRuns(tail);
   float seconds = min((unsigned long)5000, now - path.lastUs) * 1e-6f;
   path.lastUs = now;
 
@@ -250,19 +291,27 @@ void servicePath() {
   float startSpeed = pathStartSpeed(*p);
   float most = sqrtf(min(p->speedSq, p->exitSq.load() + 2 * p->acceleration * left));
   if (path.hold) most = 0;
-  float change = p->acceleration * seconds;
+  float change = p->acceleration * seconds, before = path.speed;
   if (path.speed == 0 && most > 0) path.speed = min(most, startSpeed);
   else if (path.speed < most) path.speed = min(most, path.speed + change);
   else if (path.hold) path.speed = path.speed <= startSpeed ? 0 : path.speed - change;
   else path.speed = most;
+  path.acceleration = path.speed == before || before == 0 ? 0 : path.speed > before ? p->acceleration : -p->acceleration;
   // Steps can't always be made in time at high speeds. The other axes then have to wait too.
   long lag = 0;
   for (int i = 0; i < PATH_AXES; i++) {
+    AxisReport report = axisReport(pathAxis(i));
+    // An axis that still has to stop before it turns around is late too.
+    if (report.busy && p->part[i] * path.runWay[i] >= 0) {
+      if (report.following) lag = max(lag, long(report.error)); // Not if it is ahead.
+      continue;
+    }
     if (p->part[i] == 0) continue;
     long target = p->start.pos[i] + lroundf(p->part[i] * path.at) - pathAxis(i)->originPos;
-    lag = max(lag, labs(target - pathAxis(i)->pos));
+    lag = max(lag, (target - pathAxis(i)->pos) * (p->part[i] > 0 ? 1 : -1));
   }
-  path.at += path.speed * seconds * min(1.0f, max(0.0f, (PATH_LAG_STOP - lag) / (PATH_LAG_STOP - PATH_LAG)));
+  path.pace = min(1.0f, max(0.0f, (PATH_LAG_STOP - lag) / (PATH_LAG_STOP - PATH_LAG)));
+  path.at += path.speed * path.pace * seconds;
 
   while (path.at >= p->length) {
     uint32_t next = tail + 1;
@@ -270,9 +319,10 @@ void servicePath() {
     bool stop = last || path.pieces[next % PATH_SIZE].cornerSq == 0;
     if (stop) {
       path.at = p->length;
+      path.acceleration = 0;
       for (int i = 0; i < PATH_AXES; i++) {
-        if (p->part[i] == 0) continue;
-        pathStep(pathAxis(i), p->end.pos[i] - pathAxis(i)->originPos, p->part[i]);
+        // It only gets here at its start speed, so it can stop at once.
+        if (path.runWay[i] != 0) axisGuide(pathAxis(i), path.runEnd[i], p->end.pos[i], 0, 0);
       }
       if (!pathArrived(p->end)) return;
       for (int i = 0; i < PATH_AXES; i++) pathAxis(i)->speedMax = pathAxis(i)->speedManualMove;
@@ -284,13 +334,7 @@ void servicePath() {
     path.at -= p->length;
     path.tail = tail = next;
     p = &path.pieces[tail % PATH_SIZE];
+    findPathRuns(tail);
   }
-  for (int i = 0; i < PATH_AXES; i++) {
-    if (p->part[i] == 0 && p->start.pos[i] - pathAxis(i)->originPos == pathAxis(i)->pos) continue;
-    Axis* axis = pathAxis(i);
-    long target = p->start.pos[i] + lroundf(p->part[i] * path.at) - axis->originPos;
-    // The first step was made while it took up the backlash. Never go back for it.
-    if ((target - axis->pos) * p->part[i] < 0) continue;
-    pathStep(axis, target, p->part[i]);
-  }
+  for (int i = 0; i < PATH_AXES; i++) pathGuide(i, *p);
 }

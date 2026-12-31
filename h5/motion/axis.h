@@ -5,6 +5,7 @@
 // knows nothing about spindles, paths or modes.
 constexpr uint32_t maxLoop=1023,eof=0x80008000U,wakeUs=100;
 constexpr uint32_t guardUs=20; // least time left on a grant when it is renewed
+constexpr uint32_t plentyUs=500; // with more left than this, renewing can wait for the next wake
 
 static portMUX_TYPE commitMux=portMUX_INITIALIZER_UNLOCKED;
 struct Spec {
@@ -312,6 +313,12 @@ IRAM_ATTR bool putPeriod(uint32_t pp){
  }
  IRAM_ATTR bool service(int64_t now,int64_t wakeAt){
    if(!running)return true;
+   // Renewing takes most of the worker's time, and with three axes there would be too little left for
+   // loop(). So only when it is needed, or when the speed changes.
+   if(freshObservation&&sampleAfter>=wakeAt&&requestedPeriod==p&&(trackingNext==p||now<trackingDue)&&
+      guardLead(now)>=plentyUs){
+     ++refillSkipped;return true;
+   }
    // The worker has independently observed both axes earlier on THIS
    // wake, before any count renewal. Reuse only a genuinely fresh
    // measured count/bracket, younger than one shortest pulse and one

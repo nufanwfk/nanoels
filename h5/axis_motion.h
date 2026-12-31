@@ -12,7 +12,7 @@
 //
 // This version hands the moves to motion_worker.cpp, which makes the steps with the
 // RMT hardware. The axis belongs to it from the request until it has stopped and the
-// step count is confirmed. moveAxis() and stepTo() leave it alone meanwhile.
+// step count is confirmed.
 #pragma once
 #include "motion/axis_owner.h"
 #include "motion/soft_encoder.h"
@@ -50,9 +50,18 @@ bool axisRun(Axis* a, long low, long high, long speed);
 // Like the gears of a lathe, both ways: at steps for each count of spindlePosAvg, from low to
 // high. Ask in every loop, with whatever is right then. It ends when the asking stops.
 bool axisFollowGears(Axis* a, long low, long high, double steps);
-// The same, but it keeps to the other axis, from where that one really is: steps for each step of
-// lead, and at offset when lead is at 0. So a taper stays right if lead comes late.
-bool axisFollowAxis(Axis* a, const Axis* lead, long low, long high, double steps, long offset);
+// These three are for a path that the caller works out. Ask in every loop, with whatever is right then. It
+// ends when the asking stops. They go both ways, and keep up as well as they can.
+// Along the spindle: at pos when it is at spindlePosAvg, and with steps for each count from there. For a
+// curve, that changes from loop to loop. Within low and high.
+bool axisFollowCurve(Axis* a, long low, long high, double pos, double steps);
+// Keep to another axis, from where that one really is: steps for each step of lead, and at offset when lead
+// is at 0. So a taper stays right if lead comes late.
+bool axisFollowAxis(Axis* a, const Axis* lead, long low, long high, double steps, double offset);
+// Go along with a position that the caller moves, up to end, which it reaches exactly. That may change its
+// speed by the start speed at once, and by the acceleration in between. Positions are
+// Axis::pos + Axis::originPos, speed and acceleration are in steps with a sign.
+bool axisGuide(Axis* a, long end, double at, float speed, float acceleration);
 // Follows until it has to slow down to stop at end.
 bool axisFollow(Axis* a, long end, const SpindleLine& line);
 // Slow down as fast as the axis can and stop, at the latest at the end of the request.
@@ -70,8 +79,9 @@ const float RMT_USABLE_ACCELERATION = 0.8; // The worker keeps the rest for corr
 const unsigned long RMT_REPORT_MAX_AGE_US = 8000;
 const unsigned long RMT_CAPTURE_KEEP_US = 2000000; // Keep timing the spindle between cuts.
 
-motion::AxisOwner axisOwners[2] = {motion::AxisOwner(motion::slots[0]), motion::AxisOwner(motion::slots[1])};
-bool axisSlowRequested[2] = {};
+const int MOTION_AXES = motion::axisCount;
+motion::AxisOwner axisOwners[MOTION_AXES] = {motion::AxisOwner(motion::slots[0]), motion::AxisOwner(motion::slots[1]), motion::AxisOwner(motion::slots[2])};
+bool axisSlowRequested[MOTION_AXES] = {};
 // A path that goes back and forth with the spindle. The hardware makes one move for each way.
 struct HardwareFollow {
   bool live = false;     // The axis belongs to it, also between two moves.
@@ -81,7 +91,7 @@ struct HardwareFollow {
   SpindleLine line;
   double lineCount;
 };
-HardwareFollow axisFollows[2];
+HardwareFollow axisFollows[MOTION_AXES];
 // The last axisMoveTo(). The hardware makes one move after the other until it is there.
 struct HardwareGoal {
   bool live = false;
@@ -95,7 +105,7 @@ struct HardwareGoal {
   bool run = false;       // By axisRun(), so only as long as it is asked for.
   bool asked = false;     // Since the last service.
 };
-HardwareGoal axisGoals[2];
+HardwareGoal axisGoals[MOTION_AXES];
 // A jog, a handwheel or a typed distance comes from another task. loop() makes it the goal. Under the
 // axis mutex.
 struct AxisRequest {
@@ -103,27 +113,32 @@ struct AxisRequest {
   volatile long pos, speed;
   volatile bool jog, keepSpeed;
 };
-AxisRequest axisRequests[2];
-// The last axisFollowGears() or axisFollowAxis(), and what the move that is running was made for.
+AxisRequest axisRequests[MOTION_AXES];
+// The last axisFollowGears(), axisFollowAxis() or axisGuide(), and what the move that is running was made for.
 struct HardwareGears {
   bool asked = false;  // Since the last service.
   bool moving = false; // The move that is running, or the last one, is for gears.
   long low, high;
   long farLow, farHigh; // Ends without a stop.
   const Axis* lead = nullptr; // Instead of the spindle.
+  bool guided = false;        // By axisGuide(), also instead of the spindle.
+  double guide;
   double steps;
   double zero;         // Encoder count at which pos is 0. With lead, its steps as the hardware counts them.
   int moveWay;
   const Axis* moveLead;
+  bool moveGuided;
   long moveEnd;
   double moveSteps, moveZero;
   long sentEnd; // The same of the change that was sent.
   double sentSteps, sentZero;
+  const Axis* sentLead;
+  bool sentGuided;
   unsigned long restSince; // In micros(), 0 is not at rest.
   bool resting = false;    // The spindle stands still, and the last target was restTarget.
   long restTarget;
 };
-HardwareGears axisGears[2];
+HardwareGears axisGears[MOTION_AXES];
 // A move that isn't right any more can often change on the way.
 enum AxisMoveState { AXIS_MOVE_FINE, AXIS_MOVE_CHANGE, AXIS_MOVE_END };
 bool axisMotionReady = false;
@@ -131,24 +146,22 @@ unsigned long lastFollowUs = 0;
 const char* axisMotionFault = ""; // Shown with ESTOP_MOTION.
 const char* axisMotionReason = "";
 
-// 0 for Z, 1 for X, -1 for Y which is not supported.
 int axisOwnerIndex(const Axis* a) {
-  return a == &z ? 0 : a == &x ? 1 : -1;
+  return a == &z ? 0 : a == &x ? 1 : 2;
 }
 
 bool isAxisOwned(const Axis* a) {
   int i = axisOwnerIndex(a);
-  return i >= 0 && (axisOwners[i].active() || axisFollows[i].live);
+  return (axisOwners[i].active() || axisFollows[i].live);
 }
 
 void stopAxisMotion(const char* fault, const char* reason = "") {
   axisMotionFault = fault;
   axisMotionReason = reason;
-  motion::slots[0].withdraw();
-  motion::slots[1].withdraw();
-  axisFollows[0].live = axisFollows[1].live = false;
-  axisGoals[0].live = axisGoals[1].live = false;
-  axisGears[0].asked = axisGears[1].asked = false;
+  for (int i = 0; i < MOTION_AXES; i++) {
+    motion::slots[i].withdraw();
+    axisFollows[i].live = axisGoals[i].live = axisGears[i].asked = false;
+  }
   setEmergencyStop(ESTOP_MOTION);
 }
 
@@ -179,7 +192,7 @@ bool canUseAxisMotion(const Axis* a) {
 void setAxisMoveSpeeds(const Axis* a, motion::Move& move, long speed);
 bool startAxisMove(Axis* a, long pos, int direction, motion::Move& move, long speed = 0) {
   int i = axisOwnerIndex(a);
-  if (i < 0 || axisOwners[i].active() || a->pendingPos != 0) return false;
+  if (axisOwners[i].active() || a->pendingPos != 0) return false;
   if (a->movingManually && !(axisGoals[i].live && axisGoals[i].jog)) return false;
   if (!canUseAxisMotion(a) || !flashGate.beginMove()) return false;
   if (xSemaphoreTake(a->mutex, 1) != pdTRUE) {
@@ -189,7 +202,6 @@ bool startAxisMove(Axis* a, long pos, int direction, motion::Move& move, long sp
   // The motor can't lag behind the tool by more than the backlash, unless that setting
   // was lowered since the last move. Such a move would be refused forever.
   a->motorPos = max(a->motorPos, long(a->pos - a->backlashSteps));
-  a->directionInitialized = false; // Also makes the next stock move start slow.
   setDir(a, direction > 0);
   move.motor = motion::SignedMove::build(motion::snapshotLocked(*a), pos, direction);
   move.takeUp = move.motor.target - labs(pos - a->pos);
@@ -205,8 +217,8 @@ bool startAxisMove(Axis* a, long pos, int direction, motion::Move& move, long sp
 
 bool axisGoTo(Axis* a, long pos) {
   int i = axisOwnerIndex(a);
-  if (i >= 0 && (axisFollows[i].live || axisGoals[i].live)) return false;
-  if (i >= 0 && axisOwners[i].active()) {
+  if (axisFollows[i].live || axisGoals[i].live) return false;
+  if (axisOwners[i].active()) {
     const auto& move = axisOwners[i].ledger.move;
     return !axisSlowRequested[i] && motion::slots[i].brakeBoundary.load() == 0 && move.toolGoal == pos;
   }
@@ -218,7 +230,7 @@ bool axisGoTo(Axis* a, long pos) {
 
 bool axisMoveTo(Axis* a, long pos, long speed) {
   int i = axisOwnerIndex(a);
-  if (i < 0 || axisFollows[i].live || a->movingManually) return false;
+  if (axisFollows[i].live || a->movingManually) return false;
   axisGoals[i].jog = axisGoals[i].keepSpeed = axisGoals[i].run = false;
   axisGoals[i].pos = pos;
   axisGoals[i].speed = speed > 0 ? min(speed, a->speedManualMove) : a->speedManualMove;
@@ -233,7 +245,7 @@ long axisFarSteps(const Axis* a) {
 
 bool axisRun(Axis* a, long low, long high, long speed) {
   int i = axisOwnerIndex(a);
-  if (i < 0 || axisFollows[i].live || a->movingManually || speed == 0) return false;
+  if (axisFollows[i].live || a->movingManually || speed == 0) return false;
   HardwareGoal& goal = axisGoals[i];
   // Without a stop there is always enough room left, and only another end now and then.
   const long far = axisFarSteps(a);
@@ -253,7 +265,7 @@ bool axisRun(Axis* a, long low, long high, long speed) {
 
 bool askAxisGears(Axis* a, long low, long high, double steps, const Axis* lead, double zero) {
   int i = axisOwnerIndex(a);
-  if (i < 0 || axisFollows[i].live || a->movingManually || steps == 0 || low > high) return false;
+  if (axisFollows[i].live || a->movingManually || steps == 0 || low > high) return false;
   HardwareGears& g = axisGears[i];
   // Without a stop there is always enough room left, and only another end now and then.
   const long far = axisFarSteps(a);
@@ -263,6 +275,7 @@ bool askAxisGears(Axis* a, long low, long high, double steps, const Axis* lead, 
   g.low = max(low, g.farLow);
   g.high = min(high, g.farHigh);
   g.lead = lead;
+  g.guided = false;
   g.steps = steps;
   g.zero = zero;
   g.asked = true;
@@ -274,20 +287,44 @@ bool axisFollowGears(Axis* a, long low, long high, double steps) {
   return askAxisGears(a, low, high, steps, nullptr, spindleCount - spindlePos);
 }
 
+bool axisFollowCurve(Axis* a, long low, long high, double pos, double steps) {
+  int i = axisOwnerIndex(a);
+  const HardwareGears& g = axisGears[i];
+  double count = spindleCount - spindlePos + spindlePosAvg;
+  bool same = g.moving && !g.lead && !g.guided && steps * g.steps > 0 && fabs((count - g.zero) * g.steps - pos) < 0.5;
+  return askAxisGears(a, low, high, same ? g.steps : steps, nullptr, same ? g.zero : count - pos / steps);
+}
+
 // Where the hardware is when this axis is at 0.
 long axisHardwareZero(const Axis* a) {
   return axisOwners[axisOwnerIndex(a)].offsetLocked(*a);
 }
 
-bool axisFollowAxis(Axis* a, const Axis* lead, long low, long high, double steps, long offset) {
-  if (a == lead || axisOwnerIndex(lead) < 0 || steps == 0) return false;
+bool axisFollowAxis(Axis* a, const Axis* lead, long low, long high, double steps, double offset) {
+  if (a == lead || steps == 0) return false;
   return askAxisGears(a, low, high, steps, lead, axisHardwareZero(lead) - offset / steps);
+}
+
+bool axisGuide(Axis* a, long end, double at, float speed, float acceleration) {
+  int i = axisOwnerIndex(a);
+  HardwareGears& g = axisGears[i];
+  // It goes one way until it is there.
+  bool moving = g.moving && g.moveGuided && axisOwners[i].active();
+  end -= a->originPos;
+  int way = moving ? g.moveWay : end > a->pos ? 1 : -1;
+  long from = moving ? axisOwners[i].ledger.move.initial.pos.tool : a->pos;
+  if (way * (end - from) < 0) return false;
+  if (!askAxisGears(a, min(from, end), max(from, end), 1, nullptr, a->originPos)) return false;
+  g.guided = true;
+  g.guide = at;
+  motion::slots[i].guide.write(at, speed, acceleration, micros());
+  return true;
 }
 
 // By a mode, in this loop.
 bool isAxisFollowing(const Axis* a) {
   int i = axisOwnerIndex(a);
-  return i >= 0 && axisGears[i].asked;
+  return axisGears[i].asked;
 }
 
 // Start timing the spindle before the first move needs it.
@@ -304,13 +341,13 @@ double axisBrakingSteps(int i) {
 }
 
 long gearsTarget(const HardwareGears& g) {
-  double at = g.lead ? (axisHardwareZero(g.lead) + g.lead->pos - g.zero) * g.steps : spindlePosAvg * g.steps;
+  double at = g.guided ? g.guide - g.zero : g.lead ? (axisHardwareZero(g.lead) + g.lead->pos - g.zero) * g.steps : (spindleCount - spindlePos + spindlePosAvg - g.zero) * g.steps;
   return lround(max(double(g.low), min(double(g.high), at)));
 }
 
 // How far what it follows can go back without the axis, in counts.
 int gearsJitter(const HardwareGears& g) {
-  return g.lead ? 1 : ENCODER_BACKLASH;
+  return g.lead || g.guided ? 1 : ENCODER_BACKLASH;
 }
 
 // Whether the move that is running is still right.
@@ -323,11 +360,14 @@ AxisMoveState checkAxisMove(Axis* a, int i) {
     if (goal.run && !goal.asked) return AXIS_MOVE_END;
     return goal.pos != axisOwners[i].ledger.move.toolGoal || goal.speed != goal.moveSpeed || goal.keepSpeed != goal.moveKeepSpeed ? AXIS_MOVE_CHANGE : AXIS_MOVE_FINE;
   }
-  if (!g.asked || g.lead != g.moveLead) return AXIS_MOVE_END;
-  bool changed = g.steps != g.moveSteps || g.zero != g.moveZero;
+  if (!g.asked) return AXIS_MOVE_END;
+  // Something else to follow. It can go on if that is on its way.
+  bool other = g.lead != g.moveLead || g.guided != g.moveGuided;
+  if (other && (gearsTarget(g) - a->pos) * g.moveWay < 0) return AXIS_MOVE_END;
+  bool changed = other || g.steps != g.moveSteps || g.zero != g.moveZero;
   // A short move at rest, or on its way to a stop.
   if (!axisOwners[i].follows) return changed ? AXIS_MOVE_END : AXIS_MOVE_FINE;
-  if ((g.steps > 0) != (g.moveSteps > 0)) return AXIS_MOVE_END; // It has to turn around.
+  if (!other && (g.steps > 0) != (g.moveSteps > 0)) return AXIS_MOVE_END; // It has to turn around.
   if (changed || (g.moveWay > 0 ? g.high : g.low) != g.moveEnd) return AXIS_MOVE_CHANGE;
   // At rest for a while, as near as a move along the spindle gets. Without one the flash can be
   // used, to save the positions.
@@ -349,11 +389,12 @@ void setAxisMoveSpeeds(const Axis* a, motion::Move& move, long speed) {
 void setAxisMoveGears(const HardwareGears& g, motion::Move& move, int way, long start) {
   int countWay = g.steps > 0 ? way : -way;
   move.follow = move.resume = true;
-  move.followAxis = g.lead != nullptr;
+  move.source = g.guided ? motion::Move::Guide : g.lead ? motion::Move::OtherAxis : motion::Move::Spindle;
+  if (g.lead) move.lead = axisOwnerIndex(g.lead);
   move.countsPerTurn = ENCODER_STEPS_INT;
   move.jitter = gearsJitter(g);
   // Backwards it stays behind by the jitter, as spindlePosAvg does.
-  move.lineCount = g.zero + start / g.steps - (countWay > 0 || g.lead ? 0 : ENCODER_BACKLASH);
+  move.lineCount = g.zero + start / g.steps - (countWay > 0 || g.lead || g.guided ? 0 : ENCODER_BACKLASH);
   move.lineTravel = 0;
   move.stepsPerCount = countWay * fabs(g.steps);
   move.endDeceleration = motion::Move::deadStop;
@@ -394,6 +435,8 @@ bool changeAxisMove(Axis* a, int i) {
   g.sentEnd = end;
   g.sentZero = g.zero;
   g.sentSteps = g.steps;
+  g.sentLead = g.lead;
+  g.sentGuided = g.guided;
   goal.sentSpeed = goal.speed;
   goal.sentKeepSpeed = goal.keepSpeed;
   motion::wakeWorker();
@@ -409,6 +452,8 @@ void keepAxisMoveRight(Axis* a, int i) {
     g.moveEnd = g.sentEnd;
     g.moveZero = g.sentZero;
     g.moveSteps = g.sentSteps;
+    g.moveLead = g.sentLead;
+    g.moveGuided = g.sentGuided;
     axisGoals[i].moveSpeed = axisGoals[i].sentSpeed;
     axisGoals[i].moveKeepSpeed = axisGoals[i].sentKeepSpeed;
   }
@@ -427,7 +472,7 @@ void nextAxisMove(Axis* a, int i) {
   HardwareGears& g = axisGears[i];
   g.moving = false;
   if (g.asked) {
-    if (!g.lead) prepareAxisGears();
+    if (!g.lead && !g.guided) prepareAxisGears();
     long target = gearsTarget(g);
     if (target == a->pos) return;
     if (g.resting && target != g.restTarget) g.resting = false;
@@ -443,6 +488,7 @@ void nextAxisMove(Axis* a, int i) {
     g.moving = true;
     g.moveWay = way;
     g.moveLead = g.lead;
+    g.moveGuided = g.guided;
     g.moveZero = g.zero;
     g.moveSteps = g.steps;
     g.restSince = 0;
@@ -462,7 +508,7 @@ void nextAxisMove(Axis* a, int i) {
 // Nothing left to do, also not the last step that was sent.
 bool isAxisAtRest(const Axis* a) {
   int i = axisOwnerIndex(a);
-  return a->pendingPos == 0 && !isAxisOwned(a) && (i < 0 || (!axisRequests[i].waiting && !axisGoals[i].live));
+  return a->pendingPos == 0 && !isAxisOwned(a) && !axisRequests[i].waiting && !axisGoals[i].live;
 }
 
 // From any task, with the axis mutex: a move that loop() starts, or changes on the way.
@@ -478,7 +524,7 @@ void requestAxisMoveLocked(Axis* a, long pos, long speed, bool jog, bool keepSpe
 // Nothing more follows. It still goes to the end that it was given.
 void finishAxisJog(Axis* a) {
   int i = axisOwnerIndex(a);
-  if (i < 0 || xSemaphoreTake(a->mutex, 10) != pdTRUE) return;
+  if (xSemaphoreTake(a->mutex, 10) != pdTRUE) return;
   if (axisRequests[i].waiting) axisRequests[i].keepSpeed = false;
   else axisGoals[i].keepSpeed = false;
   xSemaphoreGive(a->mutex);
@@ -487,7 +533,6 @@ void finishAxisJog(Axis* a) {
 // Where the last request goes. False if there is none.
 bool axisRequestTarget(const Axis* a, long* pos) {
   int i = axisOwnerIndex(a);
-  if (i < 0) return false;
   if (axisRequests[i].waiting) *pos = axisRequests[i].pos;
   else if (axisGoals[i].live && !axisGoals[i].run) *pos = axisGoals[i].pos;
   else return false;
@@ -504,7 +549,7 @@ long axisStepsLeft(const Axis* a) {
 // Steps that it makes while a new request gets to the hardware.
 long axisStepsAhead(const Axis* a) {
   int i = axisOwnerIndex(a);
-  return i >= 0 && axisOwners[i].active() ? axisOwners[i].last.rate / 80 : 0;
+  return axisOwners[i].active() ? axisOwners[i].last.rate / 80 : 0;
 }
 
 void takeAxisRequest(Axis* a, int i) {
@@ -524,7 +569,7 @@ void takeAxisRequest(Axis* a, int i) {
 // By the last axisMoveTo().
 bool isAxisMovingTo(const Axis* a, long pos) {
   int i = axisOwnerIndex(a);
-  return i >= 0 && axisGoals[i].live && axisGoals[i].pos == pos;
+  return axisGoals[i].live && axisGoals[i].pos == pos;
 }
 
 // While zero moves to where the axis is. With the operation on, for example for a new pitch, a mode's
@@ -537,7 +582,7 @@ class KeepAxisMove {
   int pendingPos;
 public:
   explicit KeepAxisMove(Axis* axis) : a(axis), i(axisOwnerIndex(axis)) {
-    moving = isOn && i >= 0 && !axisFollows[i].live && axisOwners[i].active() && (axisGears[i].moving || axisGoals[i].live);
+    moving = isOn && !axisFollows[i].live && axisOwners[i].active() && (axisGears[i].moving || axisGoals[i].live);
     if (!moving) {
       cancelAxisMotion(a);
       return;
@@ -549,7 +594,7 @@ public:
     double ratio = spindleRatio(a);
     // Where it belongs when the other axis is at its new zero, if that has one already.
     if (g.moving && g.moveLead) by = lround((axisHardwareZero(g.moveLead) - g.moveZero) * g.moveSteps);
-    else if (g.moving && axisOwners[i].follows && p.following && ratio * g.moveSteps > 0) {
+    else if (g.moving && !g.moveGuided && axisOwners[i].follows && p.following && ratio * g.moveSteps > 0) {
       // Where it is by now. The new line meets it where it has got to the new speed, so that it
       // doesn't have to hurry or wait.
       // Up to its start speed it can do that at once.
@@ -604,7 +649,7 @@ bool startFollowMove(Axis* a, HardwareFollow& f) {
 
 bool axisFollow(Axis* a, long end, const SpindleLine& line) {
   int i = axisOwnerIndex(a);
-  if (i < 0 || axisFollows[i].live || a->disabled || end == a->pos || line.startAngle < 0 || line.startAngle >= ENCODER_STEPS_INT || line.stepsPerCount <= 0 || line.behind < 0) return false;
+  if (axisFollows[i].live || a->disabled || end == a->pos || line.startAngle < 0 || line.startAngle >= ENCODER_STEPS_INT || line.stepsPerCount <= 0 || line.behind < 0) return false;
   HardwareFollow f;
   f.start = a->pos;
   f.end = end;
@@ -645,7 +690,6 @@ void requestAxisSlow(int i) {
 
 void axisSlowToStop(Axis* a) {
   int i = axisOwnerIndex(a);
-  if (i < 0) return;
   if (axisFollows[i].live) {
     axisFollows[i].slowing = true;
     if (!axisOwners[i].active()) axisFollows[i].live = false;
@@ -655,7 +699,7 @@ void axisSlowToStop(Axis* a) {
 
 AxisReport axisReport(const Axis* a) {
   int i = axisOwnerIndex(a);
-  if (i < 0 || !isAxisOwned(a)) return {false, false, a->pos, 0};
+  if (!isAxisOwned(a)) return {false, false, a->pos, 0};
   const HardwareFollow& f = axisFollows[i];
   const auto& p = axisOwners[i].last;
   if (f.live && f.launched && (!axisOwners[i].active() || (!p.following && p.actual == 0))) {
@@ -667,13 +711,12 @@ AxisReport axisReport(const Axis* a) {
   return {true, following, a->pos, following ? p.lineErrorMilli * 0.001f : 0};
 }
 
-// Called by loop() for each axis, before moveAxis(). The worker stops the axis if
+// Called by loop() for each axis. The worker stops the axis if
 // this isn't called for 4.5 ms.
 void serviceAxisMotion(Axis* a) {
   int i = axisOwnerIndex(a);
-  if (i < 0) return;
   HardwareFollow& f = axisFollows[i];
-  if (f.live || (axisGears[i].asked && !axisGears[i].lead)) lastFollowUs = micros();
+  if (f.live || (axisGears[i].asked && !axisGears[i].lead && !axisGears[i].guided)) lastFollowUs = micros();
   takeAxisRequest(a, i);
   // A run that isn't asked for any more ends with the move that is running.
   if (axisGoals[i].run && !axisGoals[i].asked && !axisOwners[i].active()) axisGoals[i].live = axisGoals[i].run = false;
@@ -717,11 +760,10 @@ void serviceAxisMotion(Axis* a) {
   }
 }
 
-// Positions are about to change meaning, or the operation is off. Stops both axes
+// Positions are about to change meaning, or the operation is off. Stops the axis
 // within the steps already granted and waits until the count is confirmed, about 11 ms.
 void cancelAxisMotion(Axis* a) {
   int i = axisOwnerIndex(a);
-  if (i < 0) return;
   axisFollows[i].live = false;
   axisRequests[i].waiting = false;
   axisGoals[i].live = false;
@@ -746,12 +788,12 @@ void cancelAxisMotion(Axis* a) {
   stopAxisMotion("Lost position, restart and set zero. ", motion::slots[i].reason.load());
 }
 
-// Where a handwheel or knob count comes from. Counting real steps takes two of the
-// four hardware counters, so X and Y inputs are counted with pin interrupts.
-SoftEncoder softEncoders[2];
+// Where a handwheel or knob count comes from. The four hardware counters are for the spindle and for the real
+// steps of the axes, so these are counted with pin interrupts.
+SoftEncoder softEncoders[MOTION_AXES];
 
 SoftEncoder* softEncoder(PulseCounter counter) {
-  return counter == PULSE_COUNTER_X ? &softEncoders[0] : counter == PULSE_COUNTER_Y ? &softEncoders[1] : nullptr;
+  return counter == PULSE_COUNTER_Z ? &softEncoders[0] : counter == PULSE_COUNTER_X ? &softEncoders[1] : counter == PULSE_COUNTER_Y ? &softEncoders[2] : nullptr;
 }
 
 bool readPulseCounter(PulseCounter counter, int* count) {

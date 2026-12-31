@@ -20,16 +20,16 @@ extern "C" { extern volatile uint32_t RMTMEM[8][48]; }
 FlashGate flashGate;
 
 namespace motion {
-CommandSlot slots[2];
+CommandSlot slots[axisCount];
 SpindleMeasurement spindleMeasurement;
 namespace {
-gpio_num_t pins[2];
+gpio_num_t pins[axisCount];
 #include "motion/axis.h"
 #include "motion/spindle_tracker.h"
 #include "motion/catch_up.h"
 #include "motion/controller.h"
 
-MotionAxis axes[2];
+MotionAxis axes[axisCount];
 CaptureOwner* capture=nullptr;
 TaskHandle_t workerTask=nullptr;
 std::atomic<bool> spindleNeeded{false},captureOn{false};
@@ -65,7 +65,7 @@ void captureTask(void*){
 // not need them.
 __attribute__((always_inline)) inline bool ready(unsigned i,SpindleTracker& spindle){
  return slots[i].state.load(std::memory_order_acquire)==CommandSlot::Published&&
-   (!slots[i].command.follow||slots[i].command.followAxis||(slots[i].command.resume?spindle.usable():spindle.steady()));
+   (!slots[i].command.follow||slots[i].command.source!=Move::Spindle||(slots[i].command.resume?spindle.usable():spindle.steady()));
 }
 void IRAM_ATTR __attribute__((noinline)) accept(MotionService& service,unsigned i){
  Move move;
@@ -79,16 +79,16 @@ uint32_t trackedRuns=0;
 // In internal memory, with everything it calls on each wake.
 void IRAM_ATTR __attribute__((noinline)) runMoves(MotionService& service){
  SpindleTracker& spindle=service.spindle;
- for(unsigned i=0;i<2;++i)if(ready(i,spindle))accept(service,i);
+ for(unsigned i=0;i<axisCount;++i)if(ready(i,spindle))accept(service,i);
  while(!service.idle()){
    ulTaskNotifyTake(pdTRUE,pdMS_TO_TICKS(2));
    service.wake(esp_timer_get_time(),false);
-   for(unsigned i=0;i<2;++i)if(service.channels[i].motion&&service.channels[i].done)service.clear(i);
+   for(unsigned i=0;i<axisCount;++i)if(service.channels[i].motion&&service.channels[i].done)service.clear(i);
    // Nothing follows the spindle now, so it can start again after bad readings, or
    // when edges have just been turned on.
-   if((spindle.fault||trackedRuns!=captureRuns.load(std::memory_order_relaxed))&&!service.followsSpindle(0)&&!service.followsSpindle(1)){trackedRuns=captureRuns.load();spindle.recover();}
+   if((spindle.fault||trackedRuns!=captureRuns.load(std::memory_order_relaxed))&&!service.anyFollowsSpindle()){trackedRuns=captureRuns.load();spindle.recover();}
    // A new move for a free axis, with the other one already renewed.
-   for(unsigned i=0;i<2;++i)if(!service.channels[i].motion&&!service.stopping&&ready(i,spindle))accept(service,i);
+   for(unsigned i=0;i<axisCount;++i)if(!service.channels[i].motion&&!service.stopping&&ready(i,spindle))accept(service,i);
  }
 }
 
@@ -99,7 +99,8 @@ void worker(void* timerPointer){
  int64_t lastFit=0;
  bool ticking=false;
  for(;;){
-   const bool wanted=spindleNeeded.load()||slots[0].state.load()==CommandSlot::Published||slots[1].state.load()==CommandSlot::Published;
+   bool wanted=spindleNeeded.load();
+   for(const auto& slot:slots)wanted|=slot.state.load()==CommandSlot::Published;
    if(wanted!=ticking&&(wanted?gptimer_start(timer):gptimer_stop(timer))==ESP_OK)ticking=wanted;
    ulTaskNotifyTake(pdTRUE,ticking?pdMS_TO_TICKS(10):portMAX_DELAY);
    if(!ticking)continue; // woken up for work, so start the timer first
@@ -109,19 +110,23 @@ void worker(void* timerPointer){
      if(!spindle.observe(now,captureOn.load(),false))spindle.recover();
      if(now-lastFit>=3000){lastFit=now;spindle.fit();}
    }
-   if(!ready(0,spindle)&&!ready(1,spindle))continue;
+   bool work=false;
+   for(unsigned i=0;i<axisCount;++i)work|=ready(i,spindle);
+   if(!work)continue;
    MotionService service(spindle,captureOn);
    runMoves(service);
  }
 }
 } // namespace
 
-bool startWorker(int zStep,int xStep,uint32_t pulse,uint32_t gap){
+bool startWorker(int zStep,int xStep,int yStep,uint32_t pulse,uint32_t gap){
  if(pulse<minPulse||pulse>maxPulse||gap<minPulse||gap>maxPulse)return false;
- pins[0]=gpio_num_t(zStep);pins[1]=gpio_num_t(xStep);
- for(unsigned i=0;i<2;++i){
+ const int steps[axisCount]={zStep,xStep,yStep};
+ for(unsigned i=0;i<axisCount;++i){
+   axes[i].all=axes;
+   if(steps[i]<0)continue; // Not connected.
+   pins[i]=gpio_num_t(steps[i]);
    if(!axes[i].axis.attach(i,MotionAxis::clockHz))return false;
-   axes[i].other=&axes[1-i];
    axes[i].lowTicks=pulse*(MotionAxis::clockHz/10000000);axes[i].gapTicks=gap*(MotionAxis::clockHz/10000000);
    ownStepPin(i,false);
  }

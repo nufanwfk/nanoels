@@ -16,8 +16,8 @@ struct AxisSnapshot {
  uint32_t backlash=0;
 };
 
-// Mirrors stock moveAxis's signed motor/tool relationship, including
-// lost travel at reversal. Snapshot only when the old emitter is idle.
+// How the motor and the tool move together, including lost travel at
+// reversal. Snapshot only while the axis is at rest.
 // Requested tool endpoint and actual independent PCNT count are distinct.
 struct SignedMove {
  AxisSnapshot initial;
@@ -73,8 +73,8 @@ struct SignedMove {
  }
 };
 
-// One finite move. Either follow the spindle, or the tool of the other axis, along a straight
-// line, or go to a position. The planner chooses the line, the end and the spindle angle to start
+// One finite move. Either follow something along a straight line, or go to a position. That can be the
+// spindle, the tool of the other axis, or a position that loop() moves. The planner chooses the line, the end and the spindle angle to start
 // at; the controller gets onto the line, stays there and slows for the end.
 struct Move {
  SignedMove motor;
@@ -92,8 +92,10 @@ struct Move {
  bool resume=false;
  double lineCount=0;
  uint32_t takeUp=0;
- // It follows the other axis. Its steps take the place of the encoder counts then.
- bool followAxis=false;
+ // What it follows. The steps of the other axis, or the position from loop(), take the place of the
+ // encoder counts.
+ enum Source:uint8_t{Spindle,OtherAxis,Guide} source=Spindle;
+ uint8_t lead=0; // Which axis that is.
  // Where the tool of this axis is at the start, in steps that only the hardware made, since power on. The
  // other axis goes by that, so a new zero makes no difference to it.
  int32_t toolStart=0;
@@ -111,7 +113,7 @@ struct Move {
    if(!follow)return true;
    if(!std::isfinite(stepsPerCount)||stepsPerCount==0||!std::isfinite(lineTravel))return false;
    if(int64_t(takeUp)!=int64_t(motor.target)-(int64_t(motor.toolGoal)-motor.initial.pos.tool)*motor.direction)return false;
-   if(followAxis&&!resume)return false;
+   if(source!=Spindle&&!resume)return false;
    if(resume)return std::isfinite(lineCount)&&takeUp<motor.target;
    return countsPerTurn&&launchAngle<countsPerTurn&&stepsPerCount>0;
  }
