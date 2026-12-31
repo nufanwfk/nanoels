@@ -46,11 +46,16 @@ Inspired by the screens of GeckoSub. All skins have the same menu with all modes
 
 ## The firmware of the panel
 
-The panel has to behave like a Nextion. **No official release of openHASP can do that.** It takes the branch `nextion-emulation-with-uart` from [nufanwfk's fork of openHASP](https://github.com/nufanwfk/openHASP), by the author of these skins.
+The panel has to behave like a Nextion. **No official release of openHASP can do that.** It takes the branch [`nextion-emulation-with-uart`](https://github.com/nufanwfk/openHASP/tree/nextion-emulation-with-uart) from nufanwfk's fork of openHASP, by the author of these skins.
 
 **Check the version that is printed on the board of your CrowPanel Advance.** The branch has settings for version 1.3 and newer. Older versions are wired differently.
 
-1. Install [PlatformIO](https://platformio.org), and get the branch.
+1. Install [PlatformIO](https://platformio.org), and get the branch:
+
+   ```sh
+   git clone --recurse-submodules -b nextion-emulation-with-uart https://github.com/nufanwfk/openHASP.git
+   ```
+
 2. Create the file `platformio_override.ini` in its main folder:
 
    ```ini
@@ -73,7 +78,7 @@ The panel has to behave like a Nextion. **No official release of openHASP can do
    pio run -e elecrow-s3-8048c050-advance-v13_16MB
    ```
 
-The first flag turns the Nextion part on. Without the second one, the panel writes so many log messages that it misses updates from the controller. See [the measurements](../DISPLAY_ADAPTER.md#panel-logging-and-performance).
+The first flag turns the Nextion part on, see [its notes](https://github.com/nufanwfk/openHASP/blob/nextion-emulation-with-uart/docs/serial-transport.md). Without the second one, the panel writes so many log messages that it misses updates from the controller. See [the measurements](../DISPLAY_ADAPTER.md#panel-logging-and-performance).
 
 Other openHASP panels should work too, if they have an ESP32, 800 × 480 pixels and enough memory for the fonts and pictures. Elecrow also sells a 7 inch panel with an ESP32-P4 and 1024 × 600 pixels. The skins don't fit that one.
 
