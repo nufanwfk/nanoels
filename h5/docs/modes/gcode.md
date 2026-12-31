@@ -152,7 +152,7 @@ G0 Z-5                       ; go back                 120 mm/min (inherited)
 - **The end:** `G32` stops hard at its end. With `DITE=1.5` it slows down over the last 1.5 mm (0.059") instead. The pitch isn't right there, so the tool should be out of the work by then.
 - **Lines in a row** are one thread without a stop between them. `DITE` can only be in the last one.
 - **The direction** comes from the move, and `F` is always positive. Every `G32` needs its own `F`. The moves after it inherit the feed from before the thread. Towards the spindle cuts a right-hand thread when the spindle turns forwards.
-- **Only one start:** a program can't cut a thread with several starts. Both usual ways cut the first groove again, without a message:
+- **Only one start:** a program can't cut a thread with several starts. The number of starts that is set for THREAD isn't used here either. Both usual ways cut the first groove again, without a message:
   - `Q`, the start angle on many other lathes, is ignored.
   - A start point that is one pitch further along Z makes no difference, because NanoELS keeps the groove in the same place wherever a pass starts. Use [THREAD](thread.md) for several starts.
 - **Running it again** cuts the same groove, also after a stop, another program or a new Z 0. The work has to stay in the chuck, and the `F` has to be the same. The groove is lost if the controller misses a movement: the spindle turned while the power was off, Z was moved with the lathe's own handle, or a motor or the encoder lost steps. Holding Stop for more than 3 seconds also resets it, together with the stops, X 0 and Z 0.
