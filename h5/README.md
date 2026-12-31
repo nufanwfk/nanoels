@@ -415,13 +415,9 @@ THREAD cuts straight or tapered threads in multiple passes, with one or more sta
 
 ELLIPSE cuts half spheres, rounded corners and hollows in multiple passes. See [ELLIPSE](docs/modes/ellipse.md).
 
-### Async mode
+### Async and Y mode
 
-In this mode the carriage disregards spindle movements and instead moves with constant speed of `pitch` per second. When pitch is positive, `Z` axis moves to the left. When pitch is negative, `Z` axis moves to the right. If pitch is 0, `Z` axis doesn't move.
-
-You can adjust the pitch using 🖥️`mMinus`/`mPlus` to adjust the movement speed.
-
-Async mode respects limits if they are set.
+ASYNC moves Z at a steady speed without the spindle, and Y does the same with the optional Y axis. See [ASYNC and Y](docs/modes/async.md).
 
 ### Hardware-timed motion
 
