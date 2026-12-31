@@ -4,7 +4,7 @@
 
 Upload every file in this directory to the panel filesystem root, select `/pages.jsonl` as the startup layout, and restart the panel.
 
-Requested speeds use light purple for 1.5 seconds. The hidden `tSpeedPreview` and `tSpeedNormal` labels define this skin's preview and normal speed colours through standard Nextion `.pco` references.
+The hidden `tSpeedPreview` and `tSpeedNormal` labels are for a later version of the firmware. They define the colours for a requested speed and the normal speed, through standard Nextion `.pco` references.
 
 DSEG7 Classic Bold is used at 72 px for X/Z, 28 px for speed (including mode suffixes), and 16 px for limits. Lexend Regular uses separate sizes for labels, status, units, run/stop and the 70 px number keys. The pitch uses 16 px monospace text in a widened field for aligned thread names and one-digit starts. The bitmap fonts have 8-bit antialiased coverage.
 

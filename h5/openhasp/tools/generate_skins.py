@@ -271,7 +271,7 @@ def write_skin(name, title, source, transform, omits_y_axis=True):
         + (" It omits optional Y-axis controls." if omits_y_axis else "")
         + "\n\n"
         "Upload every file in this directory to the panel filesystem root, select `/pages.jsonl` as the startup layout, and restart the panel.\n"
-        "\nRequested speeds use light purple for 1.5 seconds. The hidden `tSpeedPreview` and `tSpeedNormal` labels define this skin's preview and normal speed colours through standard Nextion `.pco` references.\n"
+        "\nThe hidden `tSpeedPreview` and `tSpeedNormal` labels are for a later version of the firmware. They define the colours for a requested speed and the normal speed, through standard Nextion `.pco` references.\n"
     )
     if name == "classic-large-readout":
         with (directory / "README.md").open("a") as description:
@@ -304,13 +304,8 @@ def write_skin(name, title, source, transform, omits_y_axis=True):
                 "| `bIncremental` | 203 | Request incremental coordinates |\n"
                 "| `bMisc` | 204 | Request the future miscellaneous workflow |\n"
                 "| `bReset` | 205 | Request the future reset workflow; semantics remain to be defined |\n\n"
-                "`bDiameter` sends Nextion page 0 / component 200 to select the retained-diameter X readout. "
-                "Type the known diameter first, then tap dia to apply it and select that view. "
-                "`bRadius` sends component 201 and shows half the retained diameter on X. "
-                "The speed field uses live `tRPMVal` updates and page 0 / component 8 to cycle modes "
-                "or apply keypad speed entry. `tStepUnit` receives the current increment units from NanoELS. "
-                "These fields require the matching `local/ui` firmware update. X zeroing or coordinate entry "
-                "returns to the coordinate view, which is also the controller's startup view.\n\n"
+                "`bDiameter` (component 200) and `bRadius` (201) are for showing X as a diameter or radius, "
+                "and `tStepUnit` is for the unit of the step. The firmware doesn't have these functions yet.\n\n"
                 "The abs highlight reproduces the reference's default appearance and awaits controller state handling. "
                 "Existing axis, limit, jog, pitch, keypad and start/stop touch identities remain intact.\n\n"
                 "The preview.png is a capture from the panel and is preserved during regeneration.\n"

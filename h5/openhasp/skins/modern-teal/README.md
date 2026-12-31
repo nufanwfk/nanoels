@@ -4,7 +4,7 @@
 
 Upload every file in this directory to the panel filesystem root, select `/pages.jsonl` as the startup layout, and restart the panel.
 
-Requested speeds use light purple for 1.5 seconds. The hidden `tSpeedPreview` and `tSpeedNormal` labels define this skin's preview and normal speed colours through standard Nextion `.pco` references.
+The hidden `tSpeedPreview` and `tSpeedNormal` labels are for a later version of the firmware. They define the colours for a requested speed and the normal speed, through standard Nextion `.pco` references.
 
 This rebuild follows collection #3's header groups, X/Z limit controls, middle jog column, right-hand keypad and bottom start/stop strip. Rajdhani Bold/Medium provide separate sizes for coordinates, keycaps, limits and labels, with Lexend for the small footer. Font identification is a visual match to the preview; all generated fonts use 8-bit antialiased coverage.
 
@@ -21,7 +21,7 @@ The following momentary controls transmit Nextion page 0 press/release events. T
 | `bMisc` | 204 | Request the future miscellaneous workflow |
 | `bReset` | 205 | Request the future reset workflow; semantics remain to be defined |
 
-`bDiameter` sends Nextion page 0 / component 200 to select the retained-diameter X readout. Type the known diameter first, then tap dia to apply it and select that view. `bRadius` sends component 201 and shows half the retained diameter on X. The speed field uses live `tRPMVal` updates and page 0 / component 8 to cycle modes or apply keypad speed entry. `tStepUnit` receives the current increment units from NanoELS. These fields require the matching `local/ui` firmware update. X zeroing or coordinate entry returns to the coordinate view, which is also the controller's startup view.
+`bDiameter` (component 200) and `bRadius` (201) are for showing X as a diameter or radius, and `tStepUnit` is for the unit of the step. The firmware doesn't have these functions yet.
 
 The abs highlight reproduces the reference's default appearance and awaits controller state handling. Existing axis, limit, jog, pitch, keypad and start/stop touch identities remain intact.
 
