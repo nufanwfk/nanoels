@@ -229,7 +229,22 @@ A program can also be sent from a computer over the WebSocket of the Web UI, wit
 | `?` | Status: `Run` or `Idle`, the positions, the feed and the spindle speed |
 | `$C` | Turns a dry run on or off, only while the controller is off. The lines after it are checked, and nothing moves |
 
-`Lines ahead` in `Machine Config` sets how many moves can wait in the controller before the next `ok`. It is 5 by default. With 0, the axes stop after every line. `G32` lines in a row need at least 1.
+#### What `ok` means
+
+**`ok` means that the line is accepted, not that the move is finished.** The controller queues several moves, so that they can join without a stop. Send one line, wait for its `ok`, then send the next.
+
+`Lines ahead` in `Machine Config` sets the length of the queue, 5 by default and 50 at most:
+
+- **While no more than 5 moves are unfinished**, counting the one that is running, every line gets its `ok` at once.
+- **When there are more**, the `ok` for the last line waits until a move is finished. This keeps the sender from getting too far ahead.
+- **With 0**, the `ok` comes when the move is finished. The axes then stop after every line.
+- **`G32`** gets its `ok` before it cuts, so that the next `G32` can arrive in time. `G32` lines in a row need a `Lines ahead` of at least 1.
+
+**When a program ends**, the axes can still be moving after the last `ok`. End it with `M30`: its `ok` comes when all moves are finished, and then the controller turns off.
+
+**After a stop or an error**, the moves in the queue don't run. Lines that arrive while the controller is off are ignored and get no `ok`, so a sender must not wait for one. The exception is a dry run, where every line that is right gets its `ok`.
+
+The queue only matters for lines from a computer. For a saved program, the controller reads ahead by itself.
 
 ### Stopping
 
