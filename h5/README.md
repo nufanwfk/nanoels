@@ -458,32 +458,13 @@ Soft limits are respected for synchronized feed and rapid movement.
 
 ### Automatic turning
 
-Press 🖥️`bMode` to switch to the automatic turning mode which is usually used to take large amount of material from the inside or outside diameter of the part in multiple passes.
-
-Set the desired pitch to a suitable value e.g. `0.05mm`. Negative pitch will make turning start from the left limit, positive pitch will make it start from the right. All soft limits (left, right, up, down) must be set before the operation can be started.
-
-Pressing 🖥️`mPlay` / ⌨️`Enter` guides through remaining steps:
-
-- Entering the number of passes - use numpad or 🖥️`mPlus`/`mMinus` / ⌨️`+`/`-`, confirm with 🖥️`mPlay` / ⌨️`Enter`
-- Entering the number of spring passes, which repeat the last pass at full depth to cut what the tool and the part sprang away. `0` for none. `Spring passes` in the Web UI's `Machine Config` sets the suggested number
-- Selecting `External` or `Internal` operation - use 🖥️`m6` and 🖥️`m7` to change selection. Internal operations start from the 🖥️`tXUp` limit, external from the 🖥️`tXDown` limit. Confirm with 🖥️`mPlay` / ⌨️`Enter`
-- Confirm the final `Go?` question with 🖥️`mPlay` / ⌨️`Enter`
-
-Turn on the spindle. Operation will proceed fully automatically and the cutter will return to the starting position when done. Pitch can be adjusted on the fly using 🖥️`mPlus`/`mMinus` / ⌨️`+`/`-`.
-
-You can skip to the next pass using 🖥️`mPlay` / ⌨️`Enter` while the operation is running.
-
-Operation can be stopped at any time by pressing 🖥️`mStop` / ⌨️`Esc` or using manual move buttons.
-
-In previous versions cross-slide would pull back all the way between the passes, starting from H5V12 we only pull back by a small safe distance.
-
-Handwheels are ignored when this mode is on.
+TURN takes material off the outside or the inside of the work in multiple passes. See [TURN](docs/modes/turn.md).
 
 ### Automatic facing
 
 Press 🖥️`bMode` to switch to the automatic facing mode which is usually used to take large amount of material from the face of the part in 1 or more passes.
 
-It's setup in the same way as automatic turning above. When running, passes are made along the face instead of the side of the part. Negative pitch will make facing start from the inside.
+It's set up in the same way as [TURN](docs/modes/turn.md). When running, passes are made along the face instead of the side of the part. Negative pitch will make facing start from the inside.
 
 ### Cone
 
