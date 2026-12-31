@@ -11,7 +11,7 @@ What you need, how to put it together, and how to wire it to the lathe. In short
 ## Parts
 
 - 67€ Nextion 5 inch display [NX8048P050 011C Y](https://www.aliexpress.com/item/1005002457232503.html)
-- Or, instead of the Nextion, an openHASP panel: CrowPanel Advance [5 inch](https://www.elecrow.com/crowpanel-advance-5-0-hmi-esp32-ai-display-800x480-ips-artificial-intelligent-touch-screen.html) or [7 inch](https://www.elecrow.com/crowpanel-advance-7-hmi-esp32-ai-display-800x480-ai-ips-touch-screen.html). It needs special firmware, another case and [two 4-pin plugs with wires](screens.md#plugs-for-the-panel). See [Choose a screen](screens.md) first
+  - Or an openHASP panel instead: about 31€ for the [CrowPanel Advance 5 inch](https://www.elecrow.com/crowpanel-advance-5-0-hmi-esp32-ai-display-800x480-ips-artificial-intelligent-touch-screen.html), or about 35€ for the [7 inch](https://www.elecrow.com/crowpanel-advance-7-hmi-esp32-ai-display-800x480-ai-ips-touch-screen.html), plus shipping. It needs special firmware, another case and [two 4-pin plugs with wires](screens.md#plugs-for-the-panel). See [Choose a screen](screens.md) first
 - 10€ [5V 2A non-USB power adapter](https://www.amazon.de/dp/B09KNFD38L)
 - 5€ [ESP32-S3 N16R8 weld](https://www.aliexpress.com/item/1005005051294262.html)
 - 2€ [SN74HCT245N](https://www.aliexpress.com/item/1005007118898020.html) - pack of 10, we only need 2
