@@ -133,6 +133,8 @@ A program for a lathe with positive Z away from the spindle and positive X away 
 - Keep `G2` and `G3` as they are. With both signs changed, arcs turn the same way.
 - Replace a feed per turn (`G95` or `G99`), a constant surface speed (`G96`) and cycles such as `G71` and `G76`. The controller doesn't know them.
 
+- Check threads with several starts. They [come out as one groove](#threads).
+
 If the program comes from CAM software, change this in its settings instead.
 
 ### Threads
@@ -150,6 +152,9 @@ G0 Z-5                       ; go back                 120 mm/min (inherited)
 - **The end:** `G32` stops hard at its end. With `DITE=1.5` it slows down over the last 1.5 mm (0.059") instead. The pitch isn't right there, so the tool should be out of the work by then.
 - **Lines in a row** are one thread without a stop between them. `DITE` can only be in the last one.
 - **The direction** comes from the move, and `F` is always positive. Every `G32` needs its own `F`. The moves after it inherit the feed from before the thread. Towards the spindle cuts a right-hand thread when the spindle turns forwards.
+- **Only one start:** a program can't cut a thread with several starts. Both usual ways cut the first groove again, without a message:
+  - `Q`, the start angle on many other lathes, is ignored.
+  - A start point that is one pitch further along Z makes no difference, because NanoELS keeps the groove in the same place wherever a pass starts. Use [THREAD](thread.md) for several starts.
 - **`Thread offset`** in the Web UI moves these threads too, for example to widen a groove. See [Fitting a thread](thread.md#fitting-a-thread--spindle-offset).
 
 For a single thread, [THREAD](thread.md) is easier: it does the passes and the pull-out for you.
