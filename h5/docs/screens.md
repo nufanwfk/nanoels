@@ -4,7 +4,7 @@ The controller works with two kinds of touch screens. Both have the same functio
 
 | | Nextion | openHASP panel |
 |---|---|---|
-| Screen | [NX8048P050 011C Y](https://www.aliexpress.com/item/1005002457232503.html), 5 inch | CrowPanel Advance, [5 inch](https://www.elecrow.com/crowpanel-advance-5-0-hmi-esp32-ai-display-800x480-ips-artificial-intelligent-touch-screen.html) or [7 inch](https://www.elecrow.com/crowpanel-advance-7-hmi-esp32-ai-display-800x480-ai-ips-touch-screen.html) |
+| Screen | [NX8048P050 011C Y](https://www.aliexpress.com/item/1005002457232503.html), 5 inch | 800 × 480 pixels. CrowPanel Advance, [5 inch](https://www.elecrow.com/crowpanel-advance-5-0-hmi-esp32-ai-display-800x480-ips-artificial-intelligent-touch-screen.html) or [7 inch](https://www.elecrow.com/crowpanel-advance-7-hmi-esp32-ai-display-800x480-ai-ips-touch-screen.html), or [another one](#other-panels) |
 | Tested | Yes | 5 inch (model DIS02050A). The 7 inch has settings in the firmware, but **these skins haven't been tested on it yet** |
 | Case | [h5case.step](../case/h5case.step) fits | Needs its own case |
 | Layout | One, from [h5.tft](../screen/h5.tft) | Three [skins](#skins), and you can make your own |
@@ -80,7 +80,18 @@ The panel has to behave like a Nextion. **No official release of openHASP can do
 
 The first flag turns the Nextion part on, see [its notes](https://github.com/nufanwfk/openHASP/blob/nextion-emulation-with-uart/docs/serial-transport.md). Without the second one, the panel writes so many log messages that it misses updates from the controller. See [the measurements](../DISPLAY_ADAPTER.md#panel-logging-and-performance).
 
-Other openHASP panels should work too, if they have an ESP32, 800 × 480 pixels and enough memory for the fonts and pictures. Elecrow also sells a 7 inch panel with an ESP32-P4 and 1024 × 600 pixels. The skins don't fit that one.
+### Other panels
+
+Other panels should work too, but haven't been tested. Look for one in the [list of hardware for openHASP](https://openhasp.haswitchplate.com/0.7.0/hardware/) that has all of these:
+
+- **A screen with exactly 800 × 480 pixels.** The skins are made for this size and don't adapt to another. The size in inches doesn't matter. The list only has names, so look on the page of each panel. The Sunton ESP32-8048S043, S050 and S070 are examples with the right size.
+- **An ESP32 with PSRAM**, for the fonts and pictures of the skins. An ESP32-S3 with 8 MB is what the CrowPanel has.
+- **A touch layer**, or you can only control the lathe with the keyboard and the Web UI.
+- **Two free pins** on a connector, for `rx` and `tx`.
+
+Use the settings of that panel in the build steps above, and its own pins in `serial.json`.
+
+Elecrow also sells a 7 inch panel with an ESP32-P4 and 1024 × 600 pixels. The skins don't fit that one.
 
 ## Put a skin on the panel
 
@@ -93,7 +104,7 @@ Other openHASP panels should work too, if they have an ESP32, 800 × 480 pixels 
    {"enabled":true,"uart":1,"rx":19,"tx":20,"baud":115200}
    ```
 
-   These pins are for a CrowPanel Advance. For another panel, use two free pins of that panel.
+   These pins are for a CrowPanel Advance. For [another panel](#other-panels), use two free pins of that panel.
 5. Turn off the power, and [connect the panel](#connect-the-panel).
 6. Turn it on again.
 
