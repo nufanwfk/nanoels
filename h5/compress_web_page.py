@@ -37,14 +37,15 @@ for byte in html:
 
 output = folder / "web_page.h"
 hash_line = f"const uint32_t WEB_PAGE_HASH = {page_hash}u;\n"
+# Another computer may compress the same page to other bytes, so leave the file alone if it is right.
+if output.exists() and hash_line in output.read_text(encoding="utf-8"):
+    sys.exit(print("web_page.h is up to date"))
 if "--check" in sys.argv[1:]:
-    if output.exists() and hash_line in output.read_text(encoding="utf-8"):
-        sys.exit(print("web_page.h is up to date"))
     sys.exit("web_page.h is out of date, run compress_web_page.py")
 
 packed = gzip.compress(html, 9, mtime=0)
 rows = [",".join(map(str, packed[i:i + 32])) for i in range(0, len(packed), 32)]
-output.write_text("// Made by compress_web_page.py from the web page in h5.ino. Don't edit it.\n#pragma once\n"
-                  + hash_line + "const uint8_t webPageGz[] PROGMEM = {\n" + ",\n".join(rows) + "};\n",
-                  encoding="utf-8", newline="\n")
+text = ("// Made by compress_web_page.py from the web page in h5.ino. Don't edit it.\n#pragma once\n"
+        + hash_line + "const uint8_t webPageGz[] PROGMEM = {\n" + ",\n".join(rows) + "};\n")
+output.write_bytes(text.encode("utf-8"))
 print(f"Web page: {len(html)} bytes, compressed to {len(packed)}")
