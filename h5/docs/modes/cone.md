@@ -21,7 +21,7 @@ Pictures such as <img src="../images/buttons/go.png" alt="Go" title="Go" height=
 1. **Work out the [cone ratio](#cone-ratio):** the difference of the two diameters ÷ the length.
 2. **Set the pitch**, which is the feed of Z for each turn of the spindle, for example `0.1mm` (0.004"). Positive cuts from right to left. Negative cuts from left to right.
 3. **Set the Z stops**, one at each end of the cut. They are optional, but without them the tool keeps going until you press Stop. See [Stops](#stops).
-4. **Move the tool to the start of the first cut**, off the end of the work. X should be at the right depth for that place.
+4. **Move the tool to the start of the first cut**, off the end of the work, with the NanoELS controls (<img src="../images/buttons/up.png" alt="Up" title="Up" height="22" align="top"> <img src="../images/buttons/down.png" alt="Down" title="Down" height="22" align="top"> / ⌨️`Up`/`Down` for X, <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right` for Z, the joystick or the electronic handwheels). X should be at the right depth for that place.
 
 Z 0 and X 0 aren't used.
 
@@ -41,7 +41,7 @@ Press the blue mode button <img src="../images/buttons/mode.png" alt="Mode" titl
 Leave CONE on for all cuts. With both Z stops set:
 
 1. **Cut** up to the Z stop.
-2. **Move X out** of the work with the X buttons <img src="../images/buttons/up.png" alt="Up" title="Up" height="22" align="top"> <img src="../images/buttons/down.png" alt="Down" title="Down" height="22" align="top"> / ⌨️`Up`/`Down` or the electronic handwheel. For an external cone, out is <img src="../images/buttons/down.png" alt="Down" title="Down" height="22" align="top"> / ⌨️`Down`. For an internal one, it is <img src="../images/buttons/up.png" alt="Up" title="Up" height="22" align="top"> / ⌨️`Up`.
+2. **Move X out** of the work with the NanoELS controls. For an external cone, out is <img src="../images/buttons/down.png" alt="Down" title="Down" height="22" align="top"> / ⌨️`Down`. For an internal one, it is <img src="../images/buttons/up.png" alt="Up" title="Up" height="22" align="top"> / ⌨️`Up`.
 3. **Reverse the pitch** to go back: press the pitch on the screen / ⌨️`R`. The tool goes back along the same slope.
 4. **Move X in** to the next depth the same way, a little further than you moved it out.
 5. **Reverse the pitch again** to cut.
@@ -86,7 +86,7 @@ The sign of the ratio decides which way the cone goes, and the sign of the pitch
 
 ### Moving the axes while CONE is on
 
-You can move X with <img src="../images/buttons/up.png" alt="Up" title="Up" height="22" align="top"> <img src="../images/buttons/down.png" alt="Down" title="Down" height="22" align="top"> / ⌨️`Up`/`Down`, Z with <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right`, or either one with its electronic handwheel. The feed waits until you are done. The cone then goes on from the new position, with the same slope.
+You can move X and Z with the NanoELS controls while CONE is on. The feed waits until you are done. The cone then goes on from the new position, with the same slope.
 
 - **Moving X** changes the depth of the whole cone. This is how you set the depth of the next cut.
 - **Moving Z changes the depth as well**, because X doesn't follow when you move Z this way. For example, with a ratio of 0.1, moving Z by 10 mm (0.394") changes the depth by 0.5 mm (0.020"). To go back to the start, reverse the pitch instead.
@@ -112,7 +112,7 @@ The feed is also multiplied by the number of starts, which should be 1. The numb
 
 ### Stopping
 
-Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc` stops both axes at once, and the tool stays where it is. Changing the mode stops it too. Move X out of the work with <img src="../images/buttons/up.png" alt="Up" title="Up" height="22" align="top"> <img src="../images/buttons/down.png" alt="Down" title="Down" height="22" align="top"> / ⌨️`Up`/`Down` or the electronic handwheel.
+Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc` stops both axes at once, and the tool stays where it is. Changing the mode stops it too. Move X out of the work with the NanoELS controls.
 
 When you turn CONE on again, the new cone starts from where the tool is then. To continue the same cone, bring the tool back to a place on it first.
 

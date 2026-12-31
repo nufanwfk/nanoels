@@ -17,7 +17,7 @@ Pictures such as <img src="../images/buttons/go.png" alt="Go" title="Go" height=
 ### Set up the machine
 
 1. **Set the pitch**, which is the feed for each turn of the spindle, for example `0.05mm` (0.002"). Positive cuts from the outside towards the center. Negative cuts from the inside outwards. To change the sign, press the pitch on the screen / ⌨️`R`.
-2. **Move Z to the place of the cut.** Remember the width of the tool.
+2. **Move Z to the place of the cut** with the NanoELS controls (<img src="../images/buttons/up.png" alt="Up" title="Up" height="22" align="top"> <img src="../images/buttons/down.png" alt="Down" title="Down" height="22" align="top"> / ⌨️`Up`/`Down` for X, <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right` for Z, the joystick or the electronic handwheels). Remember the width of the tool.
 3. **Set the X stops**, one where every pass starts, clear of the work, and the other where the cut ends. See [Stops](#stops).
 
 The Z stops, Z 0 and X 0 aren't used.
@@ -39,7 +39,7 @@ The spindle should already be running before you confirm `Go?`. The operation is
 - **To change the feed** during a cut, press <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-`. See [Changing the feed](#changing-the-feed).
 - **To stop**, press Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc`. **X stops at once, with the tool still in the work.** See [Stopping](#stopping).
 
-Passes can't be skipped. The electronic handwheels do nothing while it runs.
+Passes can't be skipped. The electronic handwheels do nothing while it runs, and neither does the joystick along X and Z.
 
 ## Details
 
@@ -78,7 +78,7 @@ X only moves when the spindle turns. If the spindle stops during a cut, X waits.
 
 ### Stopping
 
-Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc` stops X at once, and the tool stays where it is. The manual move buttons and changing the mode stop it too. Then move X straight out with <img src="../images/buttons/up.png" alt="Up" title="Up" height="22" align="top"> <img src="../images/buttons/down.png" alt="Down" title="Down" height="22" align="top"> / ⌨️`Up`/`Down` or the electronic handwheel. **Don't move Z while the tool is in the groove.**
+Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc` stops X at once, and the tool stays where it is. The manual move buttons and changing the mode stop it too. Then move X straight out with the NanoELS controls. **Don't move Z while the tool is in the groove.**
 
 Don't use the lathe's own handles or the compound for this. The controller doesn't see those moves, and its position is then wrong.
 

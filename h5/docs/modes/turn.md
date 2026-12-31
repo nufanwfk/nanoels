@@ -42,7 +42,7 @@ The spindle should already be running before you confirm `Go?`. The operation is
 - **To skip a pass**, press Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter`, best while Z is going back. See [Skipping passes](#skipping-passes).
 - **To stop**, press Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc`. **Both axes stop at once, with the tool still in the work.** See [Stopping](#stopping).
 
-The electronic handwheels do nothing while it runs.
+The electronic handwheels do nothing while it runs, and neither does the joystick along X and Z.
 
 ## Details
 
@@ -81,7 +81,7 @@ TURN also uses the number of starts, which should be 1. With 2 starts, for examp
 **Check it before every internal operation.** In a bore, X backs out towards the center, and the back of the tool or the boring bar can hit the opposite wall.
 
 - **The first pass needs the most room.** If it is less deep than the `Safe retract distance`, X backs out further than the X stop where it started. The stop doesn't prevent that.
-- **Check it before you set the X start stop**, because the controller doesn't move past the stop. With the spindle off and the tool in the bore, touch the surface, and then move X towards the center by the `Safe retract distance`. The back of the tool still has to be clear.
+- **Check it before you set the X start stop**, because the controller doesn't move past the stop. With the spindle off and the tool in the bore, touch the surface, and then use the NanoELS controls (<img src="../images/buttons/up.png" alt="Up" title="Up" height="22" align="top"> <img src="../images/buttons/down.png" alt="Down" title="Down" height="22" align="top"> / ⌨️`Up`/`Down`, the joystick or the electronic handwheel) to move X towards the center by the `Safe retract distance`. The back of the tool still has to be clear.
 - **In a small bore**, use a smaller distance. Set it back afterwards, because FACE, THREAD and DIAMOND use it too.
 
 ### Changing the feed
@@ -105,7 +105,7 @@ Each press skips one pass. The last one can't be skipped.
 
 ### Stopping
 
-Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc` stops both axes at once, and X stays where it is. The manual move buttons and changing the mode stop it too. Then move X out of the work with <img src="../images/buttons/up.png" alt="Up" title="Up" height="22" align="top"> <img src="../images/buttons/down.png" alt="Down" title="Down" height="22" align="top"> / ⌨️`Up`/`Down` or the electronic handwheel.
+Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc` stops both axes at once, and X stays where it is. The manual move buttons and changing the mode stop it too. Then move X out of the work with the NanoELS controls.
 
 Don't use the lathe's own handles or the compound for this. The controller doesn't see those moves, and its position is then wrong.
 

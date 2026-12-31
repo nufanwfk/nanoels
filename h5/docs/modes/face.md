@@ -42,9 +42,9 @@ The spindle should already be running before you confirm `Go?`. The operation is
 
 - **To change the feed** during a cut, press <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-`. See [Changing the feed](turn.md#changing-the-feed).
 - **To skip a pass**, press Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter`, best while X is going back. See [Skipping passes](turn.md#skipping-passes).
-- **To stop**, press Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc`. **Both axes stop at once, with the tool still in the work.** Then move Z out with <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right` or the electronic handwheel. See [Stopping](turn.md#stopping).
+- **To stop**, press Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc`. **Both axes stop at once, with the tool still in the work.** Then move Z out with the NanoELS controls (<img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right`, the joystick or the electronic handwheel). See [Stopping](turn.md#stopping).
 
-The electronic handwheels do nothing while it runs.
+The electronic handwheels do nothing while it runs, and neither does the joystick along X and Z.
 
 ## Details
 

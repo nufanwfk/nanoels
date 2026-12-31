@@ -25,7 +25,7 @@ Pictures such as <img src="../images/buttons/go.png" alt="Go" title="Go" height=
 ### Set up the machine
 
 1. **Set the pitch** of one start. Positive cuts the right-hand thread first, from right to left. Negative cuts the left-hand thread first, from left to right.
-2. **Set Z 0.** Move the tool to where the first thread will start. Press the Z position <img src="../images/buttons/z-position.png" alt="Z position" title="Z position" height="22" align="top"> / ⌨️`Z` to set Z to 0 there. (On the screen, press the number, not the blue Z, which turns the axis off.)
+2. **Set Z 0.** Move the tool to where the first thread will start, with the NanoELS controls (<img src="../images/buttons/up.png" alt="Up" title="Up" height="22" align="top"> <img src="../images/buttons/down.png" alt="Down" title="Down" height="22" align="top"> / ⌨️`Up`/`Down` for X, <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right` for Z, the joystick or the electronic handwheels). Press the Z position <img src="../images/buttons/z-position.png" alt="Z position" title="Z position" height="22" align="top"> / ⌨️`Z` to set Z to 0 there. (On the screen, press the number, not the blue Z, which turns the axis off.)
 3. **Set the Z stops**, one before Z 0 and one past the other end of the thread. **Leave room at both ends**, because Z speeds up and slows down at each of them. The tool is at full depth at both stops, so cut a gutter where there is material, and keep the tool clear of a tailstock or center. See [Room at both ends](#room-at-both-ends).
 4. **Set the X stops**, one at the surface of the work and the other at full depth. Between cuts X [backs out a little further](thread.md#x-stops-and-retract) than the surface.
 
@@ -111,7 +111,7 @@ If a cut misses its start 5 times, X backs out and Z waits at that start point. 
 The length is measured from Z 0. The screen shows it, such as `Thread length 0.500 in? Press ON`.
 
 - **Type it.** `1000` is 1.000 mm or 1.000 inch.
-- **Or move the carriage to the end of the thread**, and confirm. If it is already there, you can confirm right away, unlike in THREAD.
+- **Or move the carriage to the end of the thread** with the NanoELS controls, and confirm. If it is already there, you can confirm right away, unlike in THREAD.
 
 `Move tool to thread end, or type length` means that the carriage is at Z 0 or on the wrong side of it.
 

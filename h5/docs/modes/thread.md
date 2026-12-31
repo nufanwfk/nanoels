@@ -25,7 +25,7 @@ Pictures such as <img src="../images/buttons/go.png" alt="Go" title="Go" height=
 ### Set up the machine
 
 1. **Set the pitch**, for example `2mm` or `20tpi`. Positive cuts a right-hand thread from right to left. Negative cuts a left-hand thread from left to right.
-2. **Set Z 0.** Move the tool to where it will start cutting the thread. Press the Z position <img src="../images/buttons/z-position.png" alt="Z position" title="Z position" height="22" align="top"> / ⌨️`Z` to set Z to 0 there. (On the screen, press the number, not the blue Z, which turns the axis off.)
+2. **Set Z 0.** Move the tool to where it will start cutting the thread, with the NanoELS controls (<img src="../images/buttons/up.png" alt="Up" title="Up" height="22" align="top"> <img src="../images/buttons/down.png" alt="Down" title="Down" height="22" align="top"> / ⌨️`Up`/`Down` for X, <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right` for Z, the joystick or the electronic handwheels). Press the Z position <img src="../images/buttons/z-position.png" alt="Z position" title="Z position" height="22" align="top"> / ⌨️`Z` to set Z to 0 there. (On the screen, press the number, not the blue Z, which turns the axis off.)
 3. **Set the Z stops.** Put one before Z 0, with enough room for Z to get up to speed. This room is the [lead-in](#lead-in). Put the other at the end of the thread or past it. Room past the thread is the [gutter](#thread-length-and-gutter), which lets Z slow down gently. With a short gutter Z slows down harder, and without one it stops hard. Z never goes past its stops, but the tool can be at full depth at either of them, so keep both clear.
 4. **Set the X stops**, one at the surface of the work and the other at full depth. Between cuts X [backs out a little further](#x-stops-and-retract) than the surface.
 
@@ -144,7 +144,7 @@ For a fine thread the number can be surprisingly high, because Z moves very litt
 The length is measured from Z 0. When setup asks for it, there are three ways to answer:
 
 - **Type it.** `1000` is 1.000 mm or 1.000 inch.
-- **Move the carriage to the end of the thread.** The screen then shows the length, such as `Thread length 0.500 in? Press ON`. Back X out first if the work is in the way.
+- **Move the carriage to the end of the thread** with the NanoELS controls. The screen then shows the length, such as `Thread length 0.500 in? Press ON`. Back X out first if the work is in the way.
 - **Confirm without a length.** The thread then goes on to the Z end stop. The screen shows `Thread from Z 0 to stop? Or type length`.
 
 **If the carriage is already at the end of the thread when the question appears, type the length instead.** The controller only uses the position of the carriage if it moved after the question appeared. Otherwise the thread goes on to the end stop, and Z stops hard there. Check the screen before you confirm: `Thread from Z 0 to stop?` means that no length is set.
