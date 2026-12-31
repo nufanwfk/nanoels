@@ -32,7 +32,8 @@ There are no setup steps on the screen.
 
 Press Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter`. Nothing moves until you push the joystick.
 
-- **To feed**, push the joystick and hold it. Let go to stop. The tool then stays in the work, so move it out.
+- **To feed**, push the joystick and hold it. Let go to stop.
+- **To end a cut in the work**, push X out as well while Z still feeds. [If you only let go](#ending-a-cut), the tool cuts a ring where it stops.
 - **To feed Z and X together**, push it diagonally. Both use the same pitch, so the tool goes at 45 degrees.
 - **To go back quickly**, hold the button and push.
 - **To change the feed**, press <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-`, or use the Y axis of the joystick. Don't do this [in a thread](#what-keeps-the-tool-in-the-thread).
@@ -46,13 +47,13 @@ Press Go <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" ali
 
 Set the pitch and a Z stop at the end of the thread, and press Go:
 
-1. **Push Z to cut.** At the stop, Z waits. Let go of the joystick.
-2. **Move X out** of the work with the NanoELS controls.
+1. **Push Z to cut**, and keep pushing.
+2. **At the end of the thread, push X out as well**, so that the joystick is diagonal. The tool leaves the work at an angle while Z still follows the thread. Let go when it is clear.
 3. **Hold the button and push Z back**, until the tool is before the start of the thread. Any distance will do.
 4. **Move X in** to the next depth. There is no hurry: Z only moves when you push it.
 5. **Push Z to cut again.** The screen shows `Sync` until the spindle reaches the right angle, which takes less than one turn. Then Z feeds in the same groove.
 
-**X doesn't back out by itself at the stop.** The tool cuts a ring there, so make a gutter first. To cut threads automatically, see [THREAD](thread.md).
+The Z stop is there in case you push too long. To cut threads automatically, see [THREAD](thread.md).
 
 ## Details
 
@@ -67,6 +68,15 @@ The first feed after you choose JOY or change the pitch starts a new thread. Aft
 | Feeding Z the other way | Pushing X first and adding Z while X feeds |
 | Turning JOY off and on | Moving Z with the lathe's own handle |
 | Feeding X while Z is already feeding | |
+
+### Ending a cut
+
+**Wherever Z stops with the tool in the work, the tool cuts a ring**, because the spindle goes on turning. That happens when you let go of the joystick, and also at a Z stop. X doesn't back out by itself.
+
+- **Push X out while Z still feeds**, as in the diagram. X moves out by one pitch for every turn, so the tool leaves at 45 degrees. A thread that is 1.2 mm (0.047") deep with a pitch of 2 mm (0.079") needs 1.2 mm along Z, or 0.6 turns.
+- **Don't use the arrow buttons or the electronic handwheel for this.** Z stops feeding while you move an axis with them.
+- **Or make a gutter** where the thread ends, as deep as the thread. Then you can let go or run into the stop there.
+- **If you let go in the middle of a thread**, move X out right away. The thread itself isn't lost: the next cut goes into the same groove.
 
 ### Stops
 
