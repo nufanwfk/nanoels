@@ -118,6 +118,22 @@ A Nextion takes its power and its signals from one plug. **A CrowPanel Advance n
 - **Use `UART0-IN` only for the 5 V.** Its RX and TX belong to the USB connection and the log of the panel.
 - **Measure before you plug it in.** The order of the pins isn't the same on all connectors, and a ready-made cable can have the 5 V in the wrong place.
 
+### Plugs for the panel
+
+The connectors of the panel have two different sizes, so you need two 4-pin plugs with wires:
+
+| Connector | Plug, 5 inch | Plug, 7 inch |
+|---|---|---|
+| `UART1-OUT` | HY2.0, 4 pins | PH2.0, 4 pins |
+| `UART0-IN` | XH2.54, 4 pins | XH2.54, 4 pins |
+
+- **Look in the box first.** The panel comes with a 4-pin cable, which may be the one for `UART1-OUT`. HY2.0 is also the size of Grove and Crowtail cables.
+- **HY2.0 and PH2.0 both have 2 mm between the pins, but their housings are different.** Elecrow only names the types for version 1.0 of the boards, so compare them with your panel before you order.
+- For the other end, use single-pin Dupont sockets (2.54 mm) if you soldered pins to the header `UART` of the controller. The four wires then go to two different plugs.
+- Buy plugs with the wires already attached if you don't have a crimping tool.
+
+### Sources
+
 This is how the 5 inch panel of the author is connected. Elecrow gives the same pins and voltages for the 7 inch. See its pages for the [5 inch](https://www.elecrow.com/wiki/CrowPanel_Advance_5.0-HMI_ESP32_AI_Display.html) and the [7 inch](https://www.elecrow.com/wiki/ESP32_Display-7.0_inch(Advance_Series)wiki.html) panel.
 
 ## Other Nextion screens
