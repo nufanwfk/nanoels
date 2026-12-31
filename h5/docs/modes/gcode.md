@@ -230,7 +230,21 @@ A program can also be sent from a computer over the WebSocket of the Web UI, wit
 | `!` | Stops |
 | `~` | Turns on |
 | `?` | Status: `Run` or `Idle`, the positions, the feed and the spindle speed |
-| `$C` | Turns a dry run on or off, only while the controller is off. The lines after it are checked, and nothing moves |
+| `$C` | Turns a [dry run](#dry-run) on or off, only while the controller is off. The lines after it are checked, and nothing moves |
+
+#### Dry run
+
+`$C` switches between checking and running, and the answer says which one you are in now:
+
+| Answer | Meaning |
+|---|---|
+| `[MSG:Dry run on]` | Lines are checked, and nothing moves |
+| `[MSG:Dry run off, 0 errors]` | The check is over, with the result. If a move went past a stop, it adds for example `Z 1.250 past stop from line 7` |
+| `error: stop before the dry run` | The controller is on or an axis is moving. Nothing has changed |
+
+While it checks, a line with a mistake gets `error: line 12:` with the reason instead of its `ok`, and the check goes on with the next line. The first move past a stop also gives a message.
+
+**The screen and the `?` status don't show the dry run.** While it is on, Go doesn't start a program and only beeps. To end it, send `$C` again. It also ends when the last computer disconnects from the Web UI.
 
 #### What `ok` means
 
