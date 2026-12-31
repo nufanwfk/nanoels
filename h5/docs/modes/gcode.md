@@ -4,6 +4,8 @@ Runs a G-code program that is saved in the controller. X and Z move along the li
 
 ![On the left the directions and the zero point on the work, on the right the path of the example program](../images/gcode.png)
 
+> **The only coordinates that a program uses are the X and Z positions on the NanoELS screen when it starts.** `X0 Z0` in the program is the X 0 and Z 0 that you set, and nothing else. The controller doesn't know where the work, the chuck or the tip of the tool is. Check both positions before every start, and set X 0 and Z 0 again after you change the tool or the work.
+
 The diagram shows how the program sees the work. Up is into the work.
 
 - **Positive Z is towards the spindle.** With Z 0 at the free end, positions on the work are positive.
@@ -58,12 +60,24 @@ Don't use the lathe's own handles or the compound after this. The controller doe
 ### Cut
 
 1. **Start the spindle.** The screen changes from `Turn on the spindle!` to `Spindle on. Go?`.
-2. **Press Go.** The controller checks the program. If the screen shows `Z 1.250 past stop, OK?`, press Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc`, or press Go again to run it anyway.
-3. **Wait for the end.** The screen shows the command that is running. At the end it turns off by itself, with the tool where the program left it.
+2. **Check X and Z on the screen.** They have to match where the tool really is, because the program [only knows these positions](#zero-and-positions).
+3. **Press Go.** The controller checks the program. If the screen shows `Z 1.250 past stop, OK?`, press Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc`, or press Go again to run it anyway.
+4. **Wait for the end.** The screen shows the command that is running. At the end it turns off by itself, with the tool where the program left it.
 
 **Try a new program in the air first**, with X 0 set further away from the work than it really is. The spindle has to turn for this too.
 
 ## Details
+
+### Zero and positions
+
+The program has no zero of its own, and nothing in it can move the zero:
+
+- **With `G90`**, the normal way, `X-9` moves to the place where the screen shows X as -9 mm.
+- **With `G91`**, distances count from where the tool is, so the program begins at its position at the start.
+- **`G54` changes nothing.** There are no other work offsets, and no tool offsets: `T` is ignored.
+- **The stops aren't a zero.** They are only used for the [check before the start](#check-before-the-start).
+
+If the positions on the screen are wrong, the whole path is in the wrong place by the same distance. This happens after a move with the lathe's own handles or the compound, which the controller doesn't see.
 
 ### Check before the start
 
