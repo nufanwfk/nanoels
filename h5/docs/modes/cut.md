@@ -62,7 +62,7 @@ The stops are not locked while the operation runs. A change takes effect at once
 
 ### Passes
 
-The distance between the X stops is divided equally between the passes. For example, 5 passes over 10 mm (0.394") go to 2, 4, 6, 8 and 10 mm (0.079", 0.157", 0.236", 0.315" and 0.394").
+Every pass goes deeper by the same amount: the distance between the X stops ÷ the number of passes. For example, 5 passes over 10 mm (0.394") each go 2 mm (0.079") deeper. The gap between the start stop and the work counts as part of the first pass.
 
 **Every extra pass makes the operation longer,** because X feeds from the start stop again each time. In this example, X feeds 30 mm (1.181") in total. With a pitch of 0.05 mm (0.002") at 500 RPM, that takes 72 seconds, compared with 24 seconds in a single pass. The way back adds a little more.
 
