@@ -82,7 +82,7 @@ The first flag turns the Nextion part on, see [its notes](https://github.com/nuf
 
 ### Other panels
 
-The code of openHASP has a [settings file for every board that it supports](https://github.com/nufanwfk/openHASP/tree/nextion-emulation-with-uart/user_setups). **The skins need a panel with exactly 800 × 480 pixels and touch.** These have both:
+The code of openHASP has a [settings file for every board that it supports](https://github.com/nufanwfk/openHASP/tree/nextion-emulation-with-uart/user_setups). **The skins need a panel with exactly 800 × 480 pixels and touch.** These have both, as of December 30, 2026:
 
 | Panel | `extra_default_envs` | In the file |
 |---|---|---|
