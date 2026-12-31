@@ -44,7 +44,7 @@ Stop works at any time while the axis follows the spindle. **The one exception i
 
 ### Cut a thread by hand
 
-[THREAD](thread.md) does this automatically. By hand in GEAR, you move X in and out yourself:
+[THREAD](thread.md) does this automatically. If you have a joystick, [JOY](joy.md#cut-a-thread) is easier by hand than GEAR. By hand in GEAR, you move X in and out yourself:
 
 ![Cutting a thread in several passes, with X moved in and out and Z moved back in whole turns](../images/gear-thread.png)
 

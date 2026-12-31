@@ -428,17 +428,7 @@ GEAR makes Z follow the spindle, one pitch per turn. XGEAR does the same with X.
 
 ### Joystick lathe mode
 
-Switch to `JOY` with ⌨️`F12`. This mode requires joystick support to be enabled. Enable the Z and/or X joystick inputs for the axes you want to feed; disabled joystick inputs stay neutral.
-
-Set the desired pitch magnitude first and use `ON` / `OFF` as the feed clutch. When `JOY` is `ON`, moving the enabled Z joystick left/right feeds the carriage left/right at that pitch per spindle revolution. Moving the enabled X joystick in/out feeds the cross-slide in/out at the same pitch magnitude. The pitch sign is ignored in this mode; joystick direction selects the cut direction.
-
-Move the enabled joystick Y axis to permanently change the configured pitch like holding `+` or `-`. This also works outside `JOY` while the controller is `OFF`, and while compatible modes are `ON` such as `GEAR`, `XGEAR`, `TURN`, `FACE`, `CUT`, `CONE`, `ASYNC`, and `Y`. Joystick Y does not adjust pitch in `GCODE` or while `THREAD` or `ELLIPSE` operations are running. Larger Y deflection changes pitch faster.
-
-When `JOY` is off, moving the enabled Z or X joystick input jogs the carriage or cross-slide normally. Press and hold the joystick button while Z or X is deflected to rapid-traverse in that direction. If `Button toggles ON/OFF` is enabled, a short button click while Z and X are neutral toggles `ON` / `OFF`; longer presses or clicks made while Z/X are deflected do not toggle.
-
-For manual multi-pass threading, the first feed engagement establishes the thread phase. Later passes stay in that thread: after you retract, return the carriage, and engage feed again, the controller shows `Sync` and waits for the matching spindle phase before moving the carriage. The operator does not need to track spindle angle.
-
-Soft limits are respected for synchronized feed and rapid movement.
+JOY feeds Z and X with an optional joystick, and keeps the tool in a thread between passes. See [JOY](docs/modes/joy.md).
 
 ### Automatic turning
 
