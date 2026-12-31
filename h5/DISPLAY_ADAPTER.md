@@ -8,8 +8,7 @@ pins, not those of a panel.
 (model DIS02050A). The panel needs openHASP's `nextion-emulation-with-uart` branch, which isn't part of this repository. Other panels of that
 size should work if they have enough memory for the fonts and images.
 
-H5 once had a second protocol for openHASP, with its own panel extension. It was removed on 2026-12-29. A
-`displayType` that is still saved is ignored.
+A `displayType` setting that an older version has saved is ignored.
 
 ## H5 to panel
 
