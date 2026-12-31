@@ -90,16 +90,35 @@ Other openHASP panels should work too, if they have an ESP32, 800 × 480 pixels 
 4. Upload one more file, `serial.json`, which turns on the connection to the controller:
 
    ```json
-   {"enabled":true,"uart":1,"rx":<pin>,"tx":<pin>,"baud":115200}
+   {"enabled":true,"uart":1,"rx":19,"tx":20,"baud":115200}
    ```
 
-   Replace both `<pin>` with the numbers of two free pins on a connector of your panel. The pages of Elecrow for the [5 inch](https://www.elecrow.com/wiki/CrowPanel_Advance_5.0-HMI_ESP32_AI_Display.html) and the [7 inch](https://www.elecrow.com/wiki/ESP32_Display-7.0_inch(Advance_Series)wiki.html) panel list them for each version of the board.
-5. Connect these pins to the header `UART` of the controller: `rx` of the panel to `TX`, `tx` to `RX`, and `GND` to `GND`. Both use 3.3 V signals.
-6. Restart the panel.
+   These pins are for a CrowPanel Advance. For another panel, use two free pins of that panel.
+5. Turn off the power, and [connect the panel](#connect-the-panel).
+6. Turn it on again.
 
 The bottom line shows `Waiting for NanoELS` until the controller answers. **Don't upload the `.tft` file to a panel.** It is only for a Nextion.
 
 A panel doesn't beep, unlike a Nextion. To change to another skin, delete the files of the old one except `serial.json`, upload the new ones and restart the panel.
+
+## Connect the panel
+
+A Nextion takes its power and its signals from one plug. **A CrowPanel Advance needs two connectors:** the signals go to `UART1-OUT`, but the 5 V go to `UART0-IN`.
+
+![Four wires from the header UART of the controller. TX, RX and GND go to UART1-OUT, and 5V goes to UART0-IN](images/panel.png)
+
+| Controller, header `UART` | Panel |
+|---|---|
+| `TX` | `UART1-OUT`, RX (IO19) |
+| `RX` | `UART1-OUT`, TX (IO20) |
+| `GND` | `UART1-OUT`, GND |
+| `5V` | `UART0-IN`, 5 V |
+
+- **Never connect 5 V to `UART1-OUT`.** Its power pin gives out 3.3 V for other devices. 5 V there can destroy the panel, so leave this pin empty.
+- **Use `UART0-IN` only for the 5 V.** Its RX and TX belong to the USB connection and the log of the panel.
+- **Measure before you plug it in.** The order of the pins isn't the same on all connectors, and a ready-made cable can have the 5 V in the wrong place.
+
+This is how the 5 inch panel of the author is connected. Elecrow gives the same pins and voltages for the 7 inch. See its pages for the [5 inch](https://www.elecrow.com/wiki/CrowPanel_Advance_5.0-HMI_ESP32_AI_Display.html) and the [7 inch](https://www.elecrow.com/wiki/ESP32_Display-7.0_inch(Advance_Series)wiki.html) panel.
 
 ## Other Nextion screens
 
