@@ -424,23 +424,7 @@ Soft limits are used when preparing an automatic operation like turning, facing,
 
 ### Gearbox mode / electronic lead screw
 
-Press 🖥️`bMode` to switch to the gearbox mode. After turning the controller `ON` with the 🖥️`mPlay` / ⌨️`Enter` button, lead screw will move the distance of 1 pitch for 1 spindle turn.
-
-`XGEAR` works the same way but couples the spindle to the `X` axis instead of `Z`, so the cross-slide moves the distance of 1 pitch for 1 spindle turn. Use ⌨️`F11` mode cycling or the touchscreen mode page to switch to `XGEAR`.
-
-With a small pitch like `0.07mm` this mode is useful for turning - gradually taking off material from the outer diameter of the part.
-
-With a large pitch like `0.5"` one can cut a corresponding thread. Moving with 🖥️`m6` and 🖥️`m7` buttons is supported and does not result in losing the thread.
-
-Direction of movement can be quickly reversed with 🖥️`tPitch` / ⌨️`R` button which toggles the pitch sign. Negative pitch can also be used to cut left threads.
-
-Soft limits are respected in this mode allowing to finish the cut in a precise position.
-
-Cross-slide can be moved with manual move buttons or disabled using 🖥️`bX` / ⌨️`C` and be operated manually.
-
-In `XGEAR`, the carriage can be moved with manual move buttons or disabled using 🖥️`bZ` / ⌨️`Q` and be operated manually.
-
-Press 🖥️`mStop` / ⌨️`Esc` to turn gearbox mode `off` and decouple lead screw movements from spindle turns.
+GEAR makes Z follow the spindle, one pitch per turn. XGEAR does the same with X. See [GEAR and XGEAR](docs/modes/gear.md).
 
 ### Joystick lathe mode
 
