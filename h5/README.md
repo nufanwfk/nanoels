@@ -1,169 +1,22 @@
 # NanoEls H5
 
-Latest version of the electronic lead screw controller for metal lathes - https://www.youtube.com/watch?v=dgiMwlfZPNg
+An electronic lead screw and CNC controller for metal lathes, with a touch screen. It moves the lead screw and the cross-slide with motors in time with the spindle, so there are no gears to change. It can cut threads, turn, face and part off by itself, and run G-code programs. [Watch the video](https://www.youtube.com/watch?v=dgiMwlfZPNg).
 
 ![h5](https://github.com/user-attachments/assets/e8203990-e78e-4aa1-a0c6-807b83c74bca)
 
-## Parts list
+## Start here
 
-- 67€ Nextion 5 inch display [NX8048P050 011C Y](https://www.aliexpress.com/item/1005002457232503.html)
-- 10€ [5V 2A non-USB power adapter](https://www.amazon.de/dp/B09KNFD38L)
-- 5€ [ESP32-S3 N16R8 weld](https://www.aliexpress.com/item/1005005051294262.html)
-- 2€ [SN74HCT245N](https://www.aliexpress.com/item/1005007118898020.html) - pack of 10, we only need 2
-- 6€ 3 packs of [5 pairs 3.5mm terminals 4P straight](https://www.aliexpress.com/item/1005006895741900.html)
-- 3€ [USB C male to female](https://www.aliexpress.com/item/1005007549815957.html)
-- 5€ [custom PCB](pcb/Gerber_PCB_NanoElsH5-20241218.zip) ordered on jlcpcb.com
-- [3D-printed case](case/h5case.step) with [SD card handle](case/h5sdhandle.step)
-- 5x M3 bolts 5-8mm length
-- Optional 19€ [PS2 mini keyboard](https://www.amazon.de/gp/product/B01MRJQVZP)
-- Optional 1€ [curved 4-pin header](https://de.aliexpress.com/item/1005007569841697.html) to connect display wires to the PCB
+1. [Build the controller](docs/build.md): parts, PCB, assembly and wiring.
+2. [Install the firmware](docs/firmware.md) and the layout of the screen.
+3. [Connect to the Web UI](docs/web-ui.md), and enter the settings of your lathe.
+4. [Learn the controls](docs/controls.md): the screen, the keyboard, the pitch, the stops and how to move the axes.
+5. [Check how the axes move](docs/motion.md): speeds, acceleration and backlash.
 
-## Display options
+**Keep a physical switch within reach that cuts the power to the motors.** Don't rely on the controller, its screen or WiFi to stop the lathe in an emergency.
 
-### Experimental openHASP layouts
+## Modes
 
-The [openHASP layout package](openhasp/README.md) recreates the main control
-screen and mode selector at 800 × 480 for an ESP32-based display. Its tested
-target is the [Elecrow CrowPanel Advance 5.0-HMI ESP32 AI Display](https://www.elecrow.com/wiki/CrowPanel_Advance_5.0-HMI_ESP32_AI_Display.html)
-(model DIS02050A), but any suitable openHASP panel with the same resolution is
-expected to work if it meets the font, image-memory, and UART requirements. The
-package includes a panel-ready upload bundle and mappings for all live fields
-and touch actions.
-
-The panel's firmware has to emulate a Nextion. openHASP's
-`nextion-emulation-with-uart` branch does that; it isn't included here. H5 needs no setting for it, see
-[H5 display](DISPLAY_ADAPTER.md). The widgets can be rearranged without H5 changes if they keep their pages and
-names.
-
-### Nextion displays
-
-You can use any other Nextion display model including cheaper and smaller ones without touch.
-
-- Requires re-compiling the `h5.tft` file from the [h5.HMI](https://github.com/kachurovskiy/nanoels/blob/main/h5/screen/h5.HMI) for your display
-- Needs custom 3D-printed case since `case/h5case.step` will no longer fit
-
-## Ordering PCB
-
-1. Go to https://cart.jlcpcb.com/quote, click "Add gerber file"
-2. Use Gerber ZIP file supplied in https://github.com/kachurovskiy/nanoels/tree/main/h5/pcb/
-3. Select `LeadFree HASL` and `Global Standard Direct Line` shipping
-4. Should cost 5€ and arrive within 2 weeks
-
-## Schematics and PCB component placement
-
-![schematics](pcb/schematics.png)
-
-![image](https://github.com/user-attachments/assets/9f769450-df6a-4440-b288-81dae1a53ff5)
-
-![image](https://github.com/user-attachments/assets/8a630150-ad79-434e-bc0c-9a0f711de5bb)
-
-## Install firmware from .bin
-
-Download the latest firmware files from this folder on GitHub:
-
-- Use `h5.ino.YYYYMMDD.merged.bin` for first-time USB flashing of a blank ESP32, or when you need to replace the bootloader, partition table, and firmware together. Flash it at address `0x0`.
-- Use `h5.ino.YYYYMMDD.bin` for normal firmware updates after the ESP32 already has the NanoEls bootloader and partition table installed. This is the file to upload in the H5 Web UI under `ESP32 Firmware Upload`.
-
-Precompiled firmware binaries include third-party Arduino/ESP32 components; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for license notices and rebuild/relink information.
-
-Flash the firmware before soldering the ESP32 onto the H5 PCB. Connect a USB cable directly to the ESP32 board `COM` port and open [Espressif esptool-js](https://espressif.github.io/esptool-js/) in Chrome. For a new ESP32, connect and upload `h5.ino.YYYYMMDD.merged.bin` at address `0x0`.
-
-<img width="576" height="342" alt="flash-bin" src="https://github.com/user-attachments/assets/a00a95b2-daf2-4631-ba0e-231ae8a523f7" />
-
-## Assembly instructions
-
-NOTE: throughout the assembly make sure to avoid static electricity accumulation on your body by wearing suitable clothes and shoes, not using chairs known to cause ESD. Touch any grounded metal device housing to check.
-
-1. Check that ESP32 board is working by uploading firmware onto it as per instructions above.
-1. Solder ESP32, 2x SN74HCT245N and optional curved 4-pin header onto the PCB. **Triple check the side and orientation of each piece before soldering.**
-1. Insert USB extension into the COM port
-1. Separate all terminals into 2 pieces. Insert female terminals into the 3D-printed housing. Place the PCB on top and secure it with 4 M3 bolts. Secure the other end of the USB cable in the access hole with an M3 bolt.
-1. Solder 15 terminals to the PCB while everything is positioned in the case.
-1. Remove screen back cover. Attach the included 4-lead wire to the screen and to the PCB - each `RX` should be attached to `TX` on the other side.
-1. Move dynamic from screen back cover to the main Nextion PCB - e.g. add 3 drops of hot glue and place the dynamic on them with a hard steel side (soft side up)
-1. Bolt the case and screen together using the bolts that used to hold the back cover.
-1. Supply up to 2A of power to the `POWER` terminal. USB power is enough for flashing the bare ESP32, but 0.5A provided by standard USB is not enough to start the screen.
-1. Upload [h5.tft](screen/h5.tft) to the display over WiFi. See [Upload screen .tft over WiFi](#upload-screen-tft-over-wifi).
-1. Cut the keyboard cord to the suitable length, find which color corresponds to which line in your particular keyboard [using the port pinout](https://en.wikipedia.org/wiki/PS/2_port) and multimeter continuity tester.
-
-## Upload screen .tft over WiFi
-
-The normal display update path is the H5 Web UI. The MicroSD method is kept as a fallback at the end of this README.
-
-1. Keep the controller stopped and power the screen from the `POWER` terminal.
-2. On first boot, connect your computer or phone to the `NanoEls-H5-Setup` WiFi network using password `nanoels-h5`, then open `http://192.168.4.1`.
-3. If the controller is already connected to your normal WiFi, open the IP address shown on the H5 screen, in your router, or in the Arduino serial monitor.
-4. In `Nextion TFT Upload`, select [h5.tft](screen/h5.tft).
-5. Leave `First upload / factory display` checked for a new 9600-baud Nextion. Uncheck it only when the display is already running the uploaded 115200-baud H5 screen.
-6. Keep the browser page open until the upload finishes and the display restarts.
-
-## First power-up checks
-
-- Spindle direction: rotate the chuck forward manually - angle on screen should increase. If it decreases, swap `B` and `A` wires in the terminal.
-- Motor direction: try moving motors using keyboard arrows - if a motor is moving in the wrong direction, change `Invert direction` for that axis in the Web UI `Settings`, save and restart. You can also swap the motor leads `A+` and `A-` in the stepper driver if it is open loop.
-
-## Rear label
-
-Print [h5.pdf](case/h5.pdf) on a normal printer as A4 at 19% scale, cut out and glue to the back of the case using e.g. double-sided tape.
-
-If you want, you can modify the label by editing [h5.fig](case/h5.fig) file on figma.com and export a new PDF for printing.
-
-## Wiring
-
-ENCODER terminal:
-
-- 5V - connect to encoder power-in line (usually red)
-- GND - connect to encoder power-in line (usually black) and wire shielding if there's any
-- ENCB - connect to one of the encoder signal lines
-- ENCA - connect to one of the encoder signal lines
-
-Z and X axes - stepper terminal for the lead screws:
-
-- 5V - connect to stepper driver PUL+, DIR+, ENA+ and wire shielding if there's any
-- ENA - connect to stepper driver ENA-
-- DIR - connect to stepper driver DIR-
-- STEP - connect to stepper driver PUL-
-
-Pulse motion wheels for Z, X, and optional Y axes (`ZPULSE`, `XPULSE`, `YPULSE`) are wired in the same manner as the encoder. For any encoder terminal, switch `A` and `B` wires to invert the encoder direction.
-
-### Optional joystick
-
-- 14€ [D400B-M4](https://de.aliexpress.com/item/1005003970393584.html)
-- 5€ [custom PCB](https://raw.githubusercontent.com/kachurovskiy/nanoels/refs/heads/main/h5/joystick/Gerber_PCB_JoystickH5_2026-05-14.zip) ordered on jlcpcb.com
-- 2€ [6-pin terminal](https://de.aliexpress.com/item/1005006895741900.html)
-- 2€ [5V to 3V regulator LM1117T-3.3](https://de.aliexpress.com/item/1005005691591247.html)
-- [3D printed joystick case parts](https://github.com/kachurovskiy/nanoels/tree/main/h5/joystick)
-- [4xM3 10mm bolts](https://github.com/user-attachments/assets/4981138c-4b91-403d-91d5-b71684435139)
-
-Joystick is optional, and disabled by default in `h5.ino`. A 1-, 2-, or 3-axis potentiometer joystick is supported. Enable joystick support only after wiring the joystick, and enable only the joystick inputs that are actually connected:
-
-- `JSIGNAL` carries signals only: `JZ`, `JX`, `JY`, `JBUTTON`
-- Power the joystick potentiometers from `JPOWER` 5V through a resistor divider that brings the joystick supply down to about 3.3V, or use a small 3.3V regulator sharing controller `GND`; do not feed 5V into the potentiometers because the ESP32 ADC pins are not 5V analog inputs
-- Connect each potentiometer wiper to the matching `JZ`, `JX`, or `JY` signal. Leave missing axes disconnected and disable the matching `Z input enabled`, `X input enabled`, or `Y input enabled` checkbox in the Web UI `Settings`
-- Connect the joystick button between `JBUTTON` and `GND`
-- Leave enabled joystick axes centered while powering on. If joystick support is enabled while the joystick is unplugged or any enabled axis is not centered at startup, H5 ignores joystick input until the next restart
-- Disabled joystick axes are treated as neutral. Z and X inputs behave like proportional handwheel input for their matching machine axes. Y input adjusts pitch in modes that allow joystick pitch changes; when it is not used for pitch, Y moves the optional machine Y axis if `ACTIVE_Y` is enabled. Holding the button enables rapid motion for manual joystick moves
-- In `JOY` mode, use `ON`/`OFF` as the feed clutch. With feed off, Z/X deflection jogs the carriage or cross-slide normally. With feed on, Z/X deflection commands spindle-synchronized feed using the configured pitch magnitude. Pressing the joystick button while Z or X is deflected performs rapid movement. If `Button toggles ON/OFF` is enabled, a short button click while Z and X are neutral toggles the feed clutch. After the first feed engagement, `JOY` preserves the thread phase and waits for the correct spindle angle before later feed engagements.
-
-**WARNING:** disconnecting joystick when controller is powered on can lead to random movements due to floating analog inputs.
-
-## Scale terminals
-
-Scale terminals aren't used in the code yet.
-
-## Mounting options
-
-On the back of the case there are 2 holes for M5 threaded inserts 130mm on center.
-
-## Web UI
-
-The controller has a web page for its settings, updates, G-code programs, and for controlling the lathe from a phone, tablet or computer. On first boot it starts the WiFi network `NanoEls-H5-Setup` with the password `nanoels-h5`, and the page is at `http://192.168.4.1`. See [Web UI](docs/web-ui.md) for how to connect it to your own network, the settings to start with, and the keys of the keyboard.
-
-## Usage manual
-
-Start with [Controls](docs/controls.md): the touch screen, the keyboard, the pitch, the stops and how to move the axes.
-
-Each mode has its own page with a diagram, the steps to use it, and the details:
+Each mode has its own page with a diagram, the steps to use it, and the details.
 
 | Mode | |
 |---|---|
@@ -179,44 +32,3 @@ Each mode has its own page with a diagram, the steps to use it, and the details:
 | [ELLIPSE](docs/modes/ellipse.md) | Cuts half spheres, rounded corners and hollows in multiple passes |
 | [GCODE](docs/modes/gcode.md) | Runs programs that are saved in the controller |
 | [ASYNC and Y](docs/modes/async.md) | Moves Z or the optional Y axis at a steady speed without the spindle |
-
-[How the axes move](docs/motion.md) explains speeds, acceleration, backlash and step pulses, how to find the right values, and the errors that stop the controller.
-
-## Self-compile firmware with Arduino IDE
-
-Use this path only when you need to change the firmware source or rebuild the `.bin` files yourself.
-
-- Install the [Arduino IDE](https://docs.arduino.cc/software/ide-v2)
-- Add `https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json` in [Preferences as "Additional board manager URLs"](https://github.com/kachurovskiy/nanoels/assets/517919/dcc023e6-20fc-4284-ba56-d466dbe4ce53)
-- Install `esp32` [via Board Manager](https://github.com/kachurovskiy/nanoels/assets/517919/094d00ff-1e51-4f26-bb81-aa4ad42bde2a)
-  - If you get a `DEADLINE_EXCEEDED` error while installing `esp32`, [see this post for a workaround](https://forum.arduino.cc/t/ide-2-3-7-now-gives-error-4-deadline-exceeded/1422321/2)
-- Install `PS2KeyAdvanced` and `WebSockets` via Arduino IDE Library Manager
-- Download [this repository](https://github.com/kachurovskiy/nanoels/archive/refs/heads/main.zip), unzip, go to `h5` directory and open `h5.ino` file in the Arduino IDE
-- Check the top constants only if you need to change firmware defaults. Encoder, Z/X/Y axis, handwheel, manual stepping, and joystick parameters can usually be changed later in the Web UI `Settings`; PS/2 keyboard mapping can be changed in the Web UI `Keyboard` section.
-- Only if you change the web page in `h5.ino` or the version number: run `python3 compress_web_page.py` in the `h5` directory before compiling. It makes `web_page.h`, the compressed page that the firmware contains. Otherwise compiling stops with `Web UI data has changed`. Without Python, set `WEB_PAGE_COMPRESSED` to `false` in `h5.ino`, which makes the firmware about 109 KB larger
-- Select "ESP32S3 Dev Module" as device at the top, pick the COM port that appears when you connect the device with a USB cable
-- Leave PSRAM disabled. H5 uses GPIO35 for `Z_STEP` and GPIO36/37 for the PS/2 keyboard; those pins are also the ESP32-S3R8 Octal-PSRAM bus, so enabling OPI PSRAM prevents reliable boot.
-- For application-only uploads through the H5 Web UI, keep the partition scheme already installed on the controller. Changing the partition scheme requires a full merged-image USB flash; uploading only `h5.ino.bin` does not replace the partition table.
-- Upload the sketch to your H5 controller, or use `Sketch > Export Compiled Binary` to create `.bin` files
-
-For later firmware updates over WiFi, upload `build\esp32.esp32.esp32s3\h5.ino.bin` in the H5 Web UI under `ESP32 Firmware Upload`. Keep the controller stopped during upload. The controller restarts automatically after a successful upload.
-
-To create a full image for first-time USB flashing, use the Arduino build output `build\esp32.esp32.esp32s3\h5.ino.merged.bin` at address `0x0`.
-
-Troubleshooting:
-
-- Arduino IDE doesn't detect NanoEls H5: try a different USB cable
-- Arduino IDE fails to upload the sketch: make sure you plugged the extension into the `COM` port, **not** the `USB` port on the ESP32
-- WiFi firmware upload fails with an OTA partition or space error: upload over USB after selecting an OTA-capable partition scheme. USB is also required when changing the partition scheme.
-- Not sure which COM port is NanoEls H5: unplug it, check the list of available ports in Arduino IDE, plug H5 in, see new port that appeared is H5
-- `ImportError: No module named serial` error on Linux: try `sudo apt install python3-serial`
-
-## Upload screen from MicroSD card
-
-Use the MicroSD method only if WiFi upload is unavailable.
-
-1. Format an empty MicroSD card 32 GB or smaller as FAT32.
-2. Copy [h5.tft](screen/h5.tft) to the card.
-3. Insert the card into the Nextion display.
-4. Connect 5V power supply to the `POWER` terminal and wait for the screen to report that flashing has finished.
-5. Disconnect the power and remove the card.

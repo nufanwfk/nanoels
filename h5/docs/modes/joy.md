@@ -6,7 +6,7 @@ Feeds Z and X with an optional joystick, like the feed levers of a manual lathe.
 
 **The joystick also works in the other modes**, where it moves the axes like the arrow buttons. Only in JOY does it feed with the spindle. See [The joystick in other modes](#the-joystick-in-other-modes).
 
-JOY needs a [joystick](../../README.md#optional-joystick) that is wired and enabled in the [Web UI](../web-ui.md#settings-tab)'s `Settings`.
+JOY needs a [joystick](../build.md#joystick) that is wired and enabled in the [Web UI](../web-ui.md#settings-tab)'s `Settings`.
 
 ![The directions of the joystick on the left, and what the tool does on the right](../images/joy.png)
 

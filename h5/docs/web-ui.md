@@ -68,8 +68,8 @@ Save programs here and run them at the lathe. The tab lists the saved programs a
 
 ## Updates tab
 
-- **`ESP32 Firmware Upload`** installs new firmware from a `.bin` file. The controller restarts when it is done. See [Install firmware](../README.md#install-firmware-from-bin).
-- **`Nextion TFT Upload`** installs the layout of a Nextion screen from a `.tft` file. See [Upload the screen](../README.md#upload-screen-tft-over-wifi).
+- **`ESP32 Firmware Upload`** installs new firmware from a `.bin` file. The controller restarts when it is done. See [Install firmware](firmware.md#update-it).
+- **`Nextion TFT Upload`** installs the layout of a Nextion screen from a `.tft` file. See [Upload the screen](firmware.md#upload-the-screen).
 
 Keep the page open until an upload has finished.
 

@@ -7,4 +7,4 @@ Precompiled `h5.ino.YYYYMMDD.bin` firmware files are built from NanoEls source i
 - [PS2KeyAdvanced](https://github.com/techpaul/PS2KeyAdvanced), licensed under [LGPL-2.1](https://github.com/techpaul/PS2KeyAdvanced/blob/master/LICENSE)
 - ESP-IDF components bundled with Arduino-ESP32, mostly under [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) and other compatible open-source licenses
 
-The firmware can be rebuilt and relinked by following [Self-compile firmware with Arduino IDE](README.md#self-compile-firmware-with-arduino-ide). If a published build uses modified third-party libraries, publish those modified sources with the binary.
+The firmware can be rebuilt and relinked by following [Compile it yourself](docs/firmware.md#compile-it-yourself). If a published build uses modified third-party libraries, publish those modified sources with the binary.
