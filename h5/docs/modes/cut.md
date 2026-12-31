@@ -39,7 +39,7 @@ The spindle should already be running before you confirm `Go?`. The operation is
 - **To change the feed** during a cut, press <img src="../images/buttons/plus.png" alt="Plus" title="Plus" height="22" align="top"> <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> / ⌨️`+`/`-`. See [Changing the feed](#changing-the-feed).
 - **To stop**, press Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc`. **X stops at once, with the tool still in the work.** See [Stopping](#stopping).
 
-Passes can't be skipped. The handwheels do nothing while it runs.
+Passes can't be skipped. The electronic handwheels do nothing while it runs.
 
 ## Details
 
@@ -78,7 +78,9 @@ X only moves when the spindle turns. If the spindle stops during a cut, X waits.
 
 ### Stopping
 
-Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc` stops X at once, and the tool stays where it is. The manual move buttons and changing the mode stop it too. Then move X straight out by hand. **Don't move Z while the tool is in the groove.**
+Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc` stops X at once, and the tool stays where it is. The manual move buttons and changing the mode stop it too. Then move X straight out with <img src="../images/buttons/up.png" alt="Up" title="Up" height="22" align="top"> <img src="../images/buttons/down.png" alt="Down" title="Down" height="22" align="top"> / ⌨️`Up`/`Down` or the electronic handwheel. **Don't move Z while the tool is in the groove.**
+
+Don't use the lathe's own handles or the compound for this. The controller doesn't see those moves, and its position is then wrong.
 
 Switching the X motor off doesn't stop the operation. The controller goes on without the motor and loses its position, so press Stop instead.
 

@@ -52,7 +52,7 @@ The spindle should already be running at the speed for the cut. After you confir
 
 **Air cuts can't be skipped yet** when re-cutting an existing thread with one start, see [Skipping passes](#skipping-passes).
 
-While it runs, zero, the stops, pitch and starts are locked, and so are the handwheels and the joystick. Trying to change them shows `Stop the job first`.
+While it runs, zero, the stops, pitch and starts are locked, and so are the electronic handwheels and the joystick. Trying to change them shows `Stop the job first`.
 
 To loosen a tight thread, or to continue one that is already there, see [Fitting a thread / spindle offset](#fitting-a-thread--spindle-offset).
 
@@ -318,6 +318,6 @@ If your lathe has a compound, you can line up the tool with that instead of the 
 | `Missed the start 5 times. Go to retry` | The same, but the lead-in is long enough. The spindle speed may be uneven |
 | `Not on the thread in time` | Z missed the start, and X could not back out before the work. The operation has ended |
 | `Lost the thread` | Point 3. The operation has ended |
-| `Stop the job first` | Zero, the stops, pitch, starts, the handwheels and the joystick are locked while it runs |
+| `Stop the job first` | Zero, the stops, pitch, starts, the electronic handwheels and the joystick are locked while it runs |
 
 Distances are in mm or inches. `Gutter` and `Lead-in` are calculated for the current spindle speed. If both are short, the screen alternates between them.

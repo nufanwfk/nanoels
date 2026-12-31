@@ -36,14 +36,14 @@ Press the blue mode button <img src="../images/buttons/mode.png" alt="Mode" titl
 
 ### Cut
 
-![Cutting a cone in several passes, with X moved by hand at both ends](../images/cone-passes.png)
+![Cutting a cone in several passes, with X moved with the buttons at both ends](../images/cone-passes.png)
 
 Leave CONE on for all cuts. With both Z stops set:
 
 1. **Cut** up to the Z stop.
-2. **Move X out** of the work by hand.
+2. **Move X out** of the work with the X buttons <img src="../images/buttons/up.png" alt="Up" title="Up" height="22" align="top"> <img src="../images/buttons/down.png" alt="Down" title="Down" height="22" align="top"> / ⌨️`Up`/`Down` or the electronic handwheel. For an external cone, out is <img src="../images/buttons/down.png" alt="Down" title="Down" height="22" align="top"> / ⌨️`Down`. For an internal one, it is <img src="../images/buttons/up.png" alt="Up" title="Up" height="22" align="top"> / ⌨️`Up`.
 3. **Reverse the pitch** to go back: press the pitch on the screen / ⌨️`R`. The tool goes back along the same slope.
-4. **Move X in** to the next depth, a little further than you moved it out.
+4. **Move X in** to the next depth the same way, a little further than you moved it out.
 5. **Reverse the pitch again** to cut.
 
 Move X first, and reverse the pitch afterwards. The tool sets off as soon as the pitch is reversed.
@@ -84,12 +84,14 @@ Tapered threads in [THREAD](thread.md#tapered-threads) use the same ratio.
 
 The sign of the ratio decides which way the cone goes, and the sign of the pitch only decides which way the tool moves along it.
 
-### Moving the axes by hand
+### Moving the axes while CONE is on
 
-You can move Z and X with the buttons or the handwheels while CONE is on. The feed waits until you are done. The cone then goes on from the new position, with the same slope.
+You can move X with <img src="../images/buttons/up.png" alt="Up" title="Up" height="22" align="top"> <img src="../images/buttons/down.png" alt="Down" title="Down" height="22" align="top"> / ⌨️`Up`/`Down`, Z with <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right`, or either one with its electronic handwheel. The feed waits until you are done. The cone then goes on from the new position, with the same slope.
 
 - **Moving X** changes the depth of the whole cone. This is how you set the depth of the next cut.
-- **Moving Z changes the depth as well**, because X doesn't follow a move by hand. For example, with a ratio of 0.1, moving Z by 10 mm (0.394") changes the depth by 0.5 mm (0.020"). To go back to the start, reverse the pitch instead.
+- **Moving Z changes the depth as well**, because X doesn't follow when you move Z this way. For example, with a ratio of 0.1, moving Z by 10 mm (0.394") changes the depth by 0.5 mm (0.020"). To go back to the start, reverse the pitch instead.
+
+**Don't use the lathe's own handles.** The controller doesn't see those moves, and its position is then wrong. The same goes for the compound: it moves the tool, but the X and Z positions on the screen don't change.
 
 To know how deep you are, use the X position on the screen. It is only comparable at the same Z, such as at the same Z stop.
 
@@ -110,7 +112,7 @@ The feed is also multiplied by the number of starts, which should be 1. The numb
 
 ### Stopping
 
-Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc` stops both axes at once, and the tool stays where it is. Changing the mode stops it too. Move X out of the work by hand.
+Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc` stops both axes at once, and the tool stays where it is. Changing the mode stops it too. Move X out of the work with <img src="../images/buttons/up.png" alt="Up" title="Up" height="22" align="top"> <img src="../images/buttons/down.png" alt="Down" title="Down" height="22" align="top"> / ⌨️`Up`/`Down` or the electronic handwheel.
 
 When you turn CONE on again, the new cone starts from where the tool is then. To continue the same cone, bring the tool back to a place on it first.
 
