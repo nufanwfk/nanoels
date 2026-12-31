@@ -105,5 +105,5 @@ Don't rely on this in an emergency. Keep a physical switch within reach that cut
 |---|---|
 | `ON` | The axis moves by itself, or stands at a stop |
 | `OFF` | It doesn't |
-| `Use 0.5mm?` | You typed a number. Go makes it the pitch |
+| `Use 0.5?` | You typed a number. Go makes it the pitch |
 | `Off during manual move` | Stop was pressed while you were moving an axis with the NanoELS controls. Restart the controller |

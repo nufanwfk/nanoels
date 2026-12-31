@@ -203,221 +203,34 @@ Keyboard key-code mapping is configurable from the H5 Web UI and does not requir
 
 ## Usage manual
 
-The controller can be controlled via touchscreen and/or keyboard. Keyboard is optional but it's much nicer to use mechanical buttons for manual moves and not worrying about accidentally pressing a nearby button on the touchscreen.
+Start with [Controls](docs/controls.md): the touch screen, the keyboard, the pitch, the stops and how to move the axes.
 
-### Touchscreen
+Each mode has its own page with a diagram, the steps to use it, and the details:
 
-If descriptions of the buttons below are unclear, don't worry, skip this section and read the rest of the manual, that should clarify things.
+| Mode | |
+|---|---|
+| [GEAR and XGEAR](docs/modes/gear.md) | Z or X follows the spindle, one pitch per turn |
+| [JOY](docs/modes/joy.md) | Feeds Z and X with an optional joystick, and keeps the tool in a thread between passes |
+| [TURN](docs/modes/turn.md) | Takes material off the outside or the inside of the work in multiple passes |
+| [FACE](docs/modes/face.md) | Takes material off the face of the work in one or more passes |
+| [CONE](docs/modes/cone.md) | Turns a taper: X moves along with Z at a fixed ratio |
+| [CUT](docs/modes/cut.md) | Feeds X straight into the work, to part off or to cut a groove |
+| [SLOT](docs/modes/slot.md) | Cuts a slot or keyway along Z with the spindle locked |
+| [THREAD](docs/modes/thread.md) | Cuts straight or tapered threads in multiple passes, with one or more starts |
+| [DIAMOND](docs/modes/diamond.md) | Cuts a right-hand and a left-hand thread over each other |
+| [ELLIPSE](docs/modes/ellipse.md) | Cuts half spheres, rounded corners and hollows in multiple passes |
+| [GCODE](docs/modes/gcode.md) | Runs programs that are saved in the controller |
+| [ASYNC and Y](docs/modes/async.md) | Moves Z or the optional Y axis at a steady speed without the spindle |
 
-![h5v11screen](https://github.com/user-attachments/assets/7634182a-a3e4-4dec-bc8b-5d9a3d7d92bf)
-
-Top line:
-
-- `bStatus` turns the controller off - stops the ongoing operation or manual move, resets spindle angle and turns to 0
-- `bMode` turns the controller off and changes the mode
-- `mMultistart` increases the number of starts by 1 when pressed in short intervals, sets the number of starts to 1 if pressed after a pause
-- `tPitch` reverses the pitch - makes it positive if it's negative, makes it negative if it's positive. In gearbox modes, reversing while ON keeps the current spindle/axis phase so the controller stays in the thread.
-- `bMeasure` changes measuring system between metric, imperial and tpi
-- `mPlus` increments the pitch or number of passes in a multi-pass operation
-- `mMinus` decrements the pitch or number of passes in a multi-pass operation
-
-Middle line:
-
-- `tStepVal` toggles between different step sizes used in manual moves
-- `tRPMVal` shows current rotations per minute of the spindle
-- `tTurnsVal` shows the number of full turns performed by the spindle since the last off/stop command
-- `tAngleVal` shows the current angle of the spindle
-
-X axis group:
-
-- `mXUp` and `tXUp` clear the up limit if it's set, sets the limit in the current `X` position if it's not set
-- `bX` enables or disables the axis. When pressed with active numpad input, considers the input as measured diameter of the part at current cutter position and sets `X` zero to negative half of the given diameter.
-- `tX` take current `X` position as zero
-- `mXDown` and `tXDown` clear the down limit if it's set, sets the limit in the current `X` position if it's not set
-- `m0` moves cross-slide forward
-- `m1` moves cross-slide back
-
-Y axis group:
-
-- `mYUp` and `tYUp` clear the positive `Y` limit if it's set, sets the limit in the current `Y` position if it's not set
-- `bY` enables or disables the axis
-- `tY` take current `Y` position as zero
-- `mYDown` and `tYDown` clear the down limit if it's set, sets the limit in the current `Y` position if it's not set
-- `m2` moves `Y` axis forward
-- `m5` moves `Y` axis back
-
-Z axis group:
-
-- `m3` and `tZLeft` clear the left limit if it's set, sets the limit in the current `Z` position if it's not set
-- `bZ` enables or disables the axis
-- `tZ` take current `Z` position as zero
-- `m4` and `tZRight` clear the right limit if it's set, sets the limit in the current `Z` position if it's not set
-- `m6` moves the carriage left
-- `m7` moves the carriage right
-
-Lower part of the screen:
-
-- `t3` shows diameter, current WiFi status, pending numpad value or mode configuration prompt
-- `mStop` turns the controller off
-- `bD0` to `bD9` append a number at end of the numpad input
-- `mBack` works as backspace - deletes the last entered number
-- `mPlay` starts the current mode or proceeds to the next step of mode configuration
-
-### Keyboard
-
-- ⌨️`Left`, ⌨️`up`, ⌨️`down`, ⌨️`right` arrows control the manual movement
-- ⌨️`Plus` / ⌨️`minus` control the pitch
-- ⌨️`Enter` turns on the current mode
-- ⌨️`Esc` is stop
-- ⌨️`A` / ⌨️`W` / ⌨️`D` / ⌨️`S` control limits
-- ⌨️`Win` controls angle / rpm display / WiFi status
-- ⌨️`Tilda` / ⌨️`backtick` (key under ESC) controls step
-- ⌨️`M` changes metric / inch / tpi
-- ⌨️`R` for reverse
-- Top row numbers ⌨️`0`-⌨️`9` work as number input
-- ⌨️`Backspace` removes last number
-- Modes:
-  - ⌨️`F1`: gearbox
-  - ⌨️`F2`: turning
-  - ⌨️`F3`: facing
-  - ⌨️`F4`: cone
-  - ⌨️`F5`: parting
-  - ⌨️`F6`: threading
-  - ⌨️`F7`: async
-  - ⌨️`F8`: ellipse
-  - ⌨️`F9`: gcode
-  - ⌨️`F10`: y axis (if configured)
-  - ⌨️`F11`: cycle modes
-  - ⌨️`F12`: joystick lathe mode
-- ⌨️`X` zeroes X axis
-- ⌨️`Z` zeroes Z axis
-- ⌨️`C` disables / enables X axis
-- ⌨️`Q` disables / enables Z axis
-- ⌨️`O` pressed while a number is entered zeroes X from diameter
-
-### Convention for referring to screen or keyboard buttons in this manual
-
-Text like 🖥️`bMeasure` refers to looking at or pressing on the corresponding area of the screen, in this case green "IN" rectangle in the upper-right part of it.
-
-Text like ⌨️`M` refers to pressing the corresponding letter on the keyboard, in this case letter M.
-
-Dash between symbols refers to all the buttons between the 2 mentioned buttons e.g. ⌨️`1`-`0` means `1`, `2`, `3`, `4`, `5`, `6`, `7`, `8`, `9`, `0` keys on the keyboard.
-
-Slash between symbols refers to either one of the symbols e.g. ⌨️`+`/`-` means "pressing plus or minus key on the keyboard".
-
-### Switching between metric and imperial
-
-Press 🖥️`bMeasure` or ⌨️`M`  to change the system of measurement between:
-
-- Metric (mm)
-- Inch
-- TPI
-
-It affects how the pitch and position is displayed and changes, move steps for precision moves.
-
-### Setting pitch
-
-Pitch is the distance that carriage will move when the spindle makes the full turn. For example, M14 thread uses 2mm pitch.
-
-Use numpad buttons 🖥️`bD0`-`bD9` or ⌨️`1`-`0` to enter the pitch value, 🖥️`mPlay` or ⌨️`Enter` to accept it.
-
-Adjust the desired pitch using 🖥️`mPlus`/`mMinus` or ⌨️`+`/`-`.
-
-Use negative pitch values e.g. `-2mm` to cut left-to-right threads. To change the pitch sign, press 🖥️`tPitch` or ⌨️`R`.
-
-### Setting step
-
-Step setting is used for manual carriage moves in `off` state - i.e. when no mode is active and no thread is being cut. Current step setting is normally shown in 🖥️`tStepVal`.
-
-Pressing 🖥️`tStepVal` or ⌨️`Key under ESC` cycles through the list of predefined steps:
-
-- Metric: `1mm`, `0.1mm`, `0.01mm`
-- Imperial: `0.1"`, `0.01"`, `0.001"`
-
-Use 🖥️`bD0`-`bD9` or ⌨️`1`-`0` to enter a custom step value. Pressing 🖥️`tStepVal` or ⌨️`Key under ESC` when the screen bottom line shows `Use 1.234mm?` will make the step equal to `1.234mm`.
-
-### Zeroing the axes
-
-Z and X position can be counted from any location you'd like. By pressing e.g. 🖥️`tZ` or ⌨️`Z` you can take the current position on the respective axis as `0`.
-
-You can also set the `0` at a position ahead of the current position by entering the required distance using the numpad buttons 🖥️`bD0`-`bD9` or ⌨️`1`-`0` and then pressing 🖥️`tZ` or ⌨️`Z`.
-
-You can set X0 on the lathe centerline by making a light cut, measuring diameter, entering it on the numpad and then pressing 🖥️`bX` or ⌨️`O`.
-
-### Moving left and right, in and out
-
-Press 🖥️`m6`/`m7` / ⌨️`Left`/`Right` buttons to move the carriage, 🖥️`m0`/`m1` / ⌨️`Up`/`Down` to move the cross-slide.
-
-Depending on the state of the controller, pressing the move button will result in traveling the following distance:
-
-- `off` - carriage will move by the step distance but at least 1 stepper motor step
-- `ON` - carriage will move in pitch increments (stay in the thread) but at least the step distance
-
-If step is set to `1mm` or `0.1"`, pressing and holding move buttons results in continuous movement allowing for quick tool positioning when the Web UI `Machine Config` setting `Enable continuous moves` is enabled. If it is disabled, or if step is set to values other than `1mm` or `0.1"`, there's a short delay between steps when manual moves are triggered allowing to precisely position the tool.
+### Backlash and acceleration
 
 Changing direction will result in automatic backlash compensation, for example with backlash `0.65mm` and step `0.1mm`, first move in the opposite direction will result in lead screw turning `0.75mm`. Tool should still only move `0.1mm` assuming backlash is uniform and is specified correctly.
-
-When `off`, use numpad buttons 🖥️`bD0`-`bD9` / ⌨️`1`-`0` to enter a custom move distance. Pressing a move button when the screen bottom line shows `Use 1.234mm?` will move `1.234mm` in the corresponding direction. If there's an automatic stop limiting travel, it will move up to the limit and beep.
 
 For a fixed-distance move, the controller uses the same axis acceleration setting to speed up and slow down. It recalculates the braking point from the commanded step rate and remaining motor steps, including backlash travel. It reserves the last two steps for the starting speed or a lower speed limit.
 
 **Check the acceleration of each axis when coming from firmware without this change.** Rounding made the axes speed up more slowly than the setting before, by up to a fifth or more at high speeds, and stop getting faster above a speed of about the same number as the acceleration. Now they do what is set. If a motor loses steps or stalls, lower `Acceleration` or `Manual speed` in the `Machine Config`.
 
 During spindle-synchronized cutting, the target follows the encoder. The controller stops sending pulses at the stop without planning a braking ramp into it.
-
-### Soft limits / automatic stops
-
-Soft limits allow to cut close to the lathe chuck, part shoulder or rear support without hitting them.
-
-One way to set a soft limit is to move the carriage or cross-slide to the desired position and press one of the 🖥️`tZLeft`/`tZRight`/`tXUp`/`tXDown` / ⌨️`A`/`W`/`D`/`S` limit buttons. Pressing the button again removes the limit regardless of the current position.
-
-Another way to set a soft limit is to use numpad buttons 🖥️`bD0`-`bD9` / ⌨️`1`-`0` to enter a distance relative to the current position. Pressing a limit button when the screen bottom line shows `Use 1.234mm?` will set corresponding limit `1.234mm` away from the current position.
-
-Soft limits are used when preparing an automatic operation like turning, facing, threading and cutting off.
-
-### Gearbox mode / electronic lead screw
-
-GEAR makes Z follow the spindle, one pitch per turn. XGEAR does the same with X. See [GEAR and XGEAR](docs/modes/gear.md).
-
-### Joystick lathe mode
-
-JOY feeds Z and X with an optional joystick, and keeps the tool in a thread between passes. See [JOY](docs/modes/joy.md).
-
-### Automatic turning
-
-TURN takes material off the outside or the inside of the work in multiple passes. See [TURN](docs/modes/turn.md).
-
-### Automatic facing
-
-FACE takes material off the face of the work in one or more passes. See [FACE](docs/modes/face.md).
-
-### Cone
-
-CONE turns a taper: X moves along with Z at a fixed ratio. See [CONE](docs/modes/cone.md).
-
-### Automatic cut-off
-
-CUT feeds X straight into the work in one or more passes, to part off or to cut a groove. See [CUT](docs/modes/cut.md).
-
-### Automatic slotting
-
-SLOT cuts a slot or keyway along Z with the spindle locked. See [SLOT](docs/modes/slot.md).
-
-### Diamond threading
-
-DIAMOND cuts a right-hand and a left-hand thread over each other, in both directions of Z. See [DIAMOND](docs/modes/diamond.md).
-
-### Automatic threading
-
-THREAD cuts straight or tapered threads in multiple passes, with one or more starts. See [THREAD](docs/modes/thread.md).
-
-### Automatic half-spheres and half-ellipses
-
-ELLIPSE cuts half spheres, rounded corners and hollows in multiple passes. See [ELLIPSE](docs/modes/ellipse.md).
-
-### Async and Y mode
-
-ASYNC moves Z at a steady speed without the spindle, and Y does the same with the optional Y axis. See [ASYNC and Y](docs/modes/async.md).
 
 ### Hardware-timed motion
 
