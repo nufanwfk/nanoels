@@ -95,7 +95,7 @@ If the angle on the screen counts backwards, swap the wires of `ENCA` and `ENCB`
 
 ### Motor drivers
 
-Z and X each have a terminal, and connect to their stepper driver in the same way:
+Z, X and the optional Y axis each have a terminal, and connect to their stepper driver in the same way:
 
 | Terminal | Connect to |
 |---|---|
