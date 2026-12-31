@@ -1,0 +1,197 @@
+# GCODE: run a program
+
+Runs a G-code program that is saved in the controller. X and Z move along the lines and arcs of the program, and can cut threads in sync with the spindle.
+
+![On the left the directions and the zero point on the work, on the right the path of the example program](../images/gcode.png)
+
+The diagram shows how the program sees the work. Up is into the work.
+
+- **Positive Z is towards the spindle.** With Z 0 at the free end, positions on the work are positive.
+- **Positive X is towards the center.** With X 0 at the center, positions on the work are negative.
+- **X is measured on the radius.** The surface of work with a diameter of 20 mm (0.787") is at `X-10`.
+
+Many other CNC lathes count the other way, with positive Z away from the spindle and positive X away from the center. See [Programs for other lathes](#programs-for-other-lathes).
+
+The example takes 1 mm (0.039") off the radius over a length of 15 mm (0.591"). The numbers are the same as in the diagram:
+
+```gcode
+G21 G90          ; mm, positions from zero
+G0 X-11 Z-2 F120 ; 1 go to the start
+X-9              ; 2 X goes to the depth of the cut
+G1 Z15 F60       ; 3 cut towards the spindle
+X-11             ; 4 cut the shoulder and move out
+G0 Z-2 F120      ; 5 go back
+M30              ; end
+```
+
+**`G0` isn't faster than `G1`.** Both use the last feed, `F`. Set a higher `F` for moves in the air, and set it back before the cut. See [Feed](#feed).
+
+## Workflow
+
+Pictures such as <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> are touch screen buttons in the default layout. Names after ⌨️, such as ⌨️`Enter`, are the same buttons on the keyboard.
+
+### Save the program
+
+1. **Get a program.** Write it yourself, or make it from a drawing or an STL model with [LatheCode](https://kachurovskiy.com/lathecode/).
+2. **Open the Web UI** in a browser, and go to the `GCode` tab.
+3. **Enter a name** with at least 2 characters, paste the program and click `Save`.
+
+The program stays in the controller when the power is off. A program with the same name is replaced.
+
+### Set up the machine
+
+1. **Set X 0 at the center of the work.** Make a light cut, leave X where it is and measure the diameter. Type it on the numpad, then press ⌨️`O` or 🖥️`bX`.
+2. **Set Z 0** where the program expects it, usually at the free end. Touch the end with the tool and press <img src="../images/buttons/z-position.png" alt="Z position" title="Z position" height="22" align="top"> / ⌨️`Z`.
+3. **Set the Z and X stops** at places that the tool should never pass. This is optional, but then the program is [checked against them](#check-before-the-start).
+4. **Move the tool away from the work** with the NanoELS controls (<img src="../images/buttons/up.png" alt="Up" title="Up" height="22" align="top"> <img src="../images/buttons/down.png" alt="Down" title="Down" height="22" align="top"> / ⌨️`Up`/`Down` for X, <img src="../images/buttons/left.png" alt="Left" title="Left" height="22" align="top"> <img src="../images/buttons/right.png" alt="Right" title="Right" height="22" align="top"> / ⌨️`Left`/`Right` for Z, the joystick or the electronic handwheels). The first move is a straight line from here, so nothing can be in its way.
+
+Don't use the lathe's own handles or the compound after this. The controller doesn't see those moves.
+
+### Choose the program
+
+1. **Select GCODE** with <img src="../images/buttons/mode.png" alt="Mode" title="Mode" height="22" align="top"> or ⌨️`F9`.
+2. **Press Go** <img src="../images/buttons/go.png" alt="Go" title="Go" height="22" align="top"> / ⌨️`Enter`. The screen shows the name of a program.
+3. **Choose the program** with <img src="../images/buttons/up.png" alt="Up" title="Up" height="22" align="top"> <img src="../images/buttons/down.png" alt="Down" title="Down" height="22" align="top"> / ⌨️`Up`/`Down`, and press Go. **Don't press <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> here.** It deletes the program that is shown, and doesn't ask first.
+
+### Cut
+
+1. **Start the spindle.** The screen changes from `Turn on the spindle!` to `Spindle on. Go?`.
+2. **Press Go.** The controller checks the program. If the screen shows `Z 1.250 past stop, OK?`, press Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc`, or press Go again to run it anyway.
+3. **Wait for the end.** The screen shows the command that is running. At the end it turns off by itself, with the tool where the program left it.
+
+**Try a new program in the air first**, with X 0 set further away from the work than it really is. The spindle has to turn for this too.
+
+## Details
+
+### Check before the start
+
+The controller reads the whole program before anything moves.
+
+- **A command that it doesn't know**, or an arc that can't be right, gives a message such as `Line 12: unsupported command G76`. The program doesn't start. `Remove comments before saving` also removes empty lines, so count the lines in the saved program.
+- **A move past a stop** gives the question `Z 1.250 past stop, OK?`, with the largest distance.
+
+The stops only matter for this question. **While the program runs, they don't stop the axes.** The check also can't see the work, the chuck or the tailstock.
+
+### While it runs
+
+Only Stop works. The arrow buttons, the joystick, the electronic handwheels and the pitch do nothing, so the feed can't be changed.
+
+**The axes wait while the spindle turns slower than 30 RPM**, and continue when it is faster again. This is also true for moves in the air. The controller doesn't start or stop the spindle.
+
+### Feed
+
+`F` is the feed along the path in mm per minute, or inches per minute after `G20`. It doesn't follow the spindle: if the spindle slows down, the axes keep their speed and the chip gets thicker. For a feed per turn, multiply it by the spindle speed: 0.12 mm (0.005") at 500 RPM is `F60`.
+
+- Without an `F`, the feed is 120 mm (4.72") per minute.
+- An axis never moves faster than its `Manual speed`. A higher `F` slows the whole move down to that.
+- An `F` applies to all moves after it, `G0` too.
+
+**Moves join without a stop.** At a corner the tool slows down as far as the `Start speed` and `Acceleration` of the axes need. If an axis with a `Backlash` setting turns around, both axes stop for a moment to take it up.
+
+### Arcs
+
+![G2 turns counterclockwise and G3 clockwise, seen from above with the spindle on the left](../images/gcode-arcs.png)
+
+`G2` and `G3` cut a part of a circle to the X and Z of the line. Seen from above, with the spindle on the left, `G3` turns clockwise and `G2` counterclockwise. Many manuals say it the other way around, because they look from the other side.
+
+Give the center or the radius:
+
+- **`I` and `K`** are the distances from the start of the arc to its center, `I` along X and `K` along Z. For example, `G3 X-10 Z10 K10` from `X0 Z0` cuts a half sphere with a radius of 10 mm (0.394") at the free end. Its center is 10 mm further towards the spindle than the start.
+- **`R`** is the radius, such as `G3 X-10 Z10 R10` for the same half sphere. A negative `R` takes the longer way around.
+
+An arc with `I` or `K` that ends where it starts is a full circle.
+
+### Programs for other lathes
+
+A program for a lathe with positive Z away from the spindle and positive X away from the center needs these changes:
+
+- Change the sign of every `X`, `Z`, `I` and `K`.
+- If its X is the diameter, divide every `X` by 2. `I` is usually the radius already.
+- Keep `G2` and `G3` as they are. With both signs changed, arcs turn the same way.
+- Replace a feed per turn (`G95` or `G99`), a constant surface speed (`G96`) and cycles such as `G71` and `G76`. The controller doesn't know them.
+
+If the program comes from CAM software, change this in its settings instead.
+
+### Threads
+
+`G32` moves in sync with the spindle for one pass of a thread. Here `F` is the distance per turn of the spindle, so the pitch for a thread with one start.
+
+```gcode
+G0 X-9.5 Z-5 F120         ; the depth of this pass
+G32 Z20 F1.5              ; cut to Z20
+G32 X-11 Z21.5 F1.5 DITE=1.5 ; pull the tool out
+G0 Z-5 F120               ; go back
+```
+
+- **The start:** the pass waits for the right moment of the spindle's turn, so all passes cut the same groove. Start it at a distance from the work, because Z needs room to reach its speed. [THREAD](thread.md) explains how much.
+- **The end:** `G32` stops hard at its end. With `DITE=1.5` it slows down over the last 1.5 mm (0.059") instead. The pitch isn't right there, so the tool should be out of the work by then.
+- **Lines in a row** are one thread without a stop between them. `DITE` can only be in the last one.
+- **The direction** comes from the move, and `F` is always positive. Towards the spindle cuts a right-hand thread when the spindle turns forwards.
+- **`Thread offset`** in the Web UI moves these threads too, for example to widen a groove. See [Fitting a thread](thread.md#fitting-a-thread--spindle-offset).
+
+For a single thread, [THREAD](thread.md) is easier: it does the passes and the pull-out for you.
+
+### Supported commands
+
+| Command | Meaning |
+|---|---|
+| `G0`, `G1` | Straight move, both with the feed `F` |
+| `G2`, `G3` | [Arc](#arcs) |
+| `G32` | One pass of a [thread](#threads) |
+| `X`, `Z`, `Y` | On a line without a `G`: the same kind of move as the last one. `Y` needs the optional Y axis, and can't be in an arc |
+| `F` | Feed, or the distance per turn for `G32` |
+| `G20`, `G21` | Inches, mm. This changes the units on the screen too |
+| `G90`, `G91` | Positions from zero, distances from the current position |
+| `M0`, `M1`, `M2`, `M30` | End of the program. `M0` and `M1` don't pause it |
+| `G18`, `G40`, `G49`, `G54`, `G64`, `G80`, `G94`, `G97` | Accepted, change nothing |
+| `M3` to `M5`, `M7` to `M9`, `S`, `T`, `O` | Accepted, do nothing. The controller doesn't switch the spindle or the coolant |
+
+**Every start begins with** mm, `G90`, `G1` and a feed of 120 mm (4.72") per minute.
+
+Use capital letters and one command per line. Line numbers such as `N10`, comments in `( )` or after `;`, and `%` are fine. Anything else is an error, such as the cycles `G71` and `G76`.
+
+### Send a program from a computer
+
+A program can also be sent line by line over the WebSocket of the Web UI, without saving it. The controller has to be in GCODE and on.
+
+| Send | Effect |
+|---|---|
+| A line of G-code | Runs it. The answer is `ok`, or `error:` with the reason, and then the controller turns off |
+| `!` | Stops |
+| `~` | Turns on |
+| `?` | Status: `Run` or `Idle`, the positions, the feed and the spindle speed |
+| `$C` | Turns a dry run on or off, only while the controller is off. The lines after it are checked, and nothing moves |
+
+`Lines ahead` in `Machine Config` sets how many moves can wait in the controller before the next `ok`. It is 5 by default. With 0, the axes stop after every line. `G32` lines in a row need at least 1.
+
+### Stopping
+
+Stop <img src="../images/buttons/stop.png" alt="Stop" title="Stop" height="22" align="top"> / ⌨️`Esc` stops the axes at once, and the tool stays where it is, also in the middle of a thread. Then move X out of the work with the NanoELS controls.
+
+**The program can't be continued.** The next start begins with its first line, and the first move is a straight line from where the tool is. Move the tool away from the work first.
+
+Don't rely on this in an emergency. Keep a physical switch within reach that cuts the power to the motors.
+
+### Messages
+
+| Message | Meaning |
+|---|---|
+| `No stored programs` | Save one in the Web UI first |
+| `Program deleted` | You deleted the program with <img src="../images/buttons/minus.png" alt="Minus" title="Minus" height="22" align="top"> |
+| `Turn on the spindle!` | The spindle doesn't turn |
+| `Spindle on. Go?` | Ready. Press Go |
+| `Z 1.250 past stop, OK?` | The program goes this far past a stop. Go runs it anyway |
+| `Line 12: unsupported command …` | The controller doesn't know this command |
+| `Line 12: Arc needs I, K or R: …` | An arc without a center or a radius |
+| `Line 12: Arc end isn't on the arc: …` | The start and the end aren't at the same distance from the center |
+| `Line 12: Arc radius too small: …` | `R` is less than half the distance between the start and the end |
+| `Line 12: Arc needs another end or radius: …` | `R` is 0, or the arc ends where it starts |
+| `Line 12: Arc needs another center: …` | `I` and `K` are both 0 |
+| `Line 12: Arc with Y: …` | Arcs only move X and Z |
+| `Line 12: G32 requires positive F pitch …` | `F` is missing, 0 or negative |
+| `Line 12: G32 F pitch out of range …` | `F` is too large or too small |
+| `Line 12: G32 requires an axis move …` | The line doesn't move an axis |
+| `Line 12: G32 move too short for pitch …` | The move is shorter than the spindle can measure |
+| `Line 12: DITE requires a distance …` | `DITE=` is 0, negative or empty |
+| `Line 12: DITE is only for the last G32 …` | Another `G32` follows one with `DITE` |
+| `Line 12: comment not closed` | A `(` without a `)` |
