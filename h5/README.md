@@ -477,21 +477,7 @@ Turn on the spindle. Pitch can be adjusted on the fly using 🖥️`mPlus`/`mMin
 
 ### Automatic cut-off
 
-Press 🖥️`bMode` to switch to the automatic parting mode which gradually feeds the cross-slide into the part from outside or inside in one or multiple passes.
-
-Set the desired pitch to a suitable value e.g. `0.05mm`. Negative pitch will make turning start from the inside, positive pitch will make it start from the outside. 🖥️`tXUp` and 🖥️`tXDown` soft limits must be set before the operation can be started.
-
-Pressing 🖥️`mPlay` / ⌨️`Enter` guides through remaining steps:
-
-- Entering the number of passes - use numpad or 🖥️`mPlus`/`mMinus` / ⌨️`+`/`-`, confirm with 🖥️`mPlay` / ⌨️`Enter`
-- Check that pitch corresponds to the desired direction of cutting, click 🖥️`tPitch` / ⌨️`R` to change it
-- Confirm the final `Go?` question with 🖥️`mPlay` / ⌨️`Enter`
-
-Turn on the spindle. Operation will proceed fully automatically and the cutter will return to the starting position when done. Pitch can be adjusted on the fly using 🖥️`mPlus`/`mMinus` / ⌨️`+`/`-`.
-
-Operation can be stopped at any time by pressing 🖥️`mStop` / ⌨️`Esc` or using manual move buttons.
-
-Handwheels are ignored when this mode is on.
+CUT feeds X straight into the work in one or more passes, to part off or to cut a groove. See [CUT](docs/modes/cut.md).
 
 ### Automatic slotting
 
