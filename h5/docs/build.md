@@ -40,25 +40,45 @@ NOTE: throughout the assembly make sure to avoid static electricity accumulation
 
 ### Which side of the board
 
-![The front of the board with the ESP32 and 15 terminals, and the back with two chips and the header for the screen](images/board.png)
+**Parts go on both sides.** All solder points go through the board, so everything also fits on the wrong side, but then it doesn't work. The two sides look alike, and the names of the terminals are printed on both.
 
-**Parts go on both sides.** All solder points go through the board, so everything fits on the wrong side too, but then it doesn't work.
+**The rule: a part goes on the side where its box is printed.** Find the sides on the empty board first:
+
+![The print on both sides of the empty board, with six places to look for](images/board-sides.jpg)
+
+**Front:**
+
+1. The 15 terminals each have a box.
+2. The ESP32 has one large box, with `USB` and `UART` at the end where its connectors are.
+
+**Back:**
+
+3. The white text `THIS SIDE BACK`, where the ESP32 is on the other side. This is the quickest way to tell. If you can read it, you are looking at the back.
+4. The two chips each have a box with a notch at one end.
+5. The header `UART` has a small box.
+6. The 15 terminals have no boxes, only holes and names.
+
+**Don't be misled by the ESP32:** the back also has two long, narrow boxes around its two rows of pins. They only show where the pins come through. The ESP32 itself goes on the front.
+
+With all parts, the board looks like this:
+
+![The front of the board with the ESP32 and 15 terminals, and the back with two chips and the header for the screen](images/board.png)
 
 | Part | Side | How to turn it |
 |---|---|---|
-| ESP32 | Front | Its parts face you, with the USB connectors towards the middle of the board. Its outline is printed on this side. The back of the board says `THIS SIDE BACK` there |
+| ESP32 | Front | Its parts face you, with the USB connectors towards the middle of the board, where `USB` and `UART` are printed |
 | 15 terminals | Front | The names are printed next to them |
-| 2 × SN74HCT245N | **Back** | The notch and pin 1 are at the end near the ESP32, as in the outline that is printed on this side |
+| 2 × SN74HCT245N | **Back** | The notch is at the same end as the notch of the printed box, towards the ESP32. Pin 1 goes into the square solder point, next to the printed dot |
 | Header for the screen (`UART`) | Back | The cable goes from here to the screen |
 
-The front is the side with the outlines of the 15 terminals. It faces the back of the case, where the cables come in. The chips are on the side that faces the screen:
+In the case, the front of the board faces the back of the case, where the cables come in. The chips are on the side that faces the screen:
 
 ![The open case with the back of the board, the two chips and the cable to the screen. Above it is the Nextion without its cover](images/inside.jpg)
 
 ### Steps
 
 1. Check that ESP32 board is working by uploading firmware onto it as described in [Install the firmware](firmware.md#install-it-the-first-time).
-1. Solder ESP32, 2x SN74HCT245N and optional curved 4-pin header onto the PCB. **Triple check the [side](#which-side-of-the-board) and orientation of each piece before soldering.**
+1. Solder ESP32, 2x SN74HCT245N and optional curved 4-pin header onto the PCB. **Before you solder a part, check that you see [its box](#which-side-of-the-board) on the side where you put it, and that it is turned the right way.**
 1. Insert USB extension into the COM port
 1. Separate all terminals into 2 pieces. Insert female terminals into the 3D-printed housing. Place the PCB on top and secure it with 4 M3 bolts. Secure the other end of the USB cable in the access hole with an M3 bolt.
 1. Solder 15 terminals to the PCB while everything is positioned in the case.
