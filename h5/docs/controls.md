@@ -6,7 +6,7 @@ A keyboard is optional, but its keys can be felt without looking. That makes it 
 
 ![The touch screen with numbers from 1 to 19](images/controls.png)
 
-This is the default layout. Other [layouts for the screen](../openhasp/README.md) have the same buttons in other places. The numbers are the same as in the first column of the table:
+This is the default layout. Other [skins](screens.md#skins) have the buttons in other places, and leave some out. The numbers are the same as in the first column of the table:
 
 | | Touch screen | Keyboard | What it does |
 |---|---|---|---|

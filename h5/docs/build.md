@@ -11,13 +11,14 @@ What you need, how to put it together, and how to wire it to the lathe. In short
 ## Parts
 
 - 67€ Nextion 5 inch display [NX8048P050 011C Y](https://www.aliexpress.com/item/1005002457232503.html)
+- Or, instead of the Nextion, an openHASP panel: CrowPanel Advance [5 inch](https://www.elecrow.com/crowpanel-advance-5-0-hmi-esp32-ai-display-800x480-ips-artificial-intelligent-touch-screen.html) or [7 inch](https://www.elecrow.com/crowpanel-advance-7-hmi-esp32-ai-display-800x480-ai-ips-touch-screen.html). It needs special firmware and another case. See [Choose a screen](screens.md) first
 - 10€ [5V 2A non-USB power adapter](https://www.amazon.de/dp/B09KNFD38L)
 - 5€ [ESP32-S3 N16R8 weld](https://www.aliexpress.com/item/1005005051294262.html)
 - 2€ [SN74HCT245N](https://www.aliexpress.com/item/1005007118898020.html) - pack of 10, we only need 2
 - 6€ 3 packs of [5 pairs 3.5mm terminals 4P straight](https://www.aliexpress.com/item/1005006895741900.html)
 - 3€ [USB C male to female](https://www.aliexpress.com/item/1005007549815957.html)
 - 5€ [custom PCB](../pcb/Gerber_PCB_NanoElsH5-20241218.zip) ordered on jlcpcb.com
-- [3D-printed case](../case/h5case.step) with [SD card handle](../case/h5sdhandle.step)
+- [3D-printed case](../case/h5case.step), made for the 5 inch Nextion, with [SD card handle](../case/h5sdhandle.step)
 - 5x M3 bolts 5-8mm length
 - Optional 19€ [PS2 mini keyboard](https://www.amazon.de/gp/product/B01MRJQVZP)
 - Optional 1€ [curved 4-pin header](https://de.aliexpress.com/item/1005007569841697.html) to connect display wires to the PCB
@@ -33,42 +34,31 @@ What you need, how to put it together, and how to wire it to the lathe. In short
 
 ![schematics](../pcb/schematics.png)
 
-![image](https://github.com/user-attachments/assets/9f769450-df6a-4440-b288-81dae1a53ff5)
-
-![image](https://github.com/user-attachments/assets/8a630150-ad79-434e-bc0c-9a0f711de5bb)
-
-## Screens
-
-The parts list has the Nextion screen that the case is made for. Two other ways:
-
-### Another Nextion
-
-You can use any other Nextion display, also cheaper and smaller ones without touch.
-
-- Requires re-compiling the `h5.tft` file from the [h5.HMI](https://github.com/kachurovskiy/nanoels/blob/main/h5/screen/h5.HMI) for your display
-- Needs custom 3D-printed case since `case/h5case.step` will no longer fit
-
-### openHASP
-
-The [openHASP layout package](../openhasp/README.md) recreates the main control
-screen and mode selector at 800 × 480 for an ESP32-based display. Its tested
-target is the [Elecrow CrowPanel Advance 5.0-HMI ESP32 AI Display](https://www.elecrow.com/wiki/CrowPanel_Advance_5.0-HMI_ESP32_AI_Display.html)
-(model DIS02050A), but any suitable openHASP panel with the same resolution is
-expected to work if it meets the font, image-memory, and UART requirements. The
-package includes a panel-ready upload bundle and mappings for all live fields
-and touch actions.
-
-The panel's firmware has to emulate a Nextion. openHASP's
-`nextion-emulation-with-uart` branch does that; it isn't included here. H5 needs no setting for it, see
-[H5 display](../DISPLAY_ADAPTER.md). The widgets can be rearranged without H5 changes if they keep their pages and
-names.
-
 ## Put it together
 
 NOTE: throughout the assembly make sure to avoid static electricity accumulation on your body by wearing suitable clothes and shoes, not using chairs known to cause ESD. Touch any grounded metal device housing to check.
 
+### Which side of the board
+
+![The front of the board with the ESP32 and 15 terminals, and the back with two chips and the header for the screen](images/board.png)
+
+**Parts go on both sides.** All solder points go through the board, so everything fits on the wrong side too, but then it doesn't work.
+
+| Part | Side | How to turn it |
+|---|---|---|
+| ESP32 | Front | Its parts face you, with the USB connectors towards the middle of the board. Its outline is printed on this side. The back of the board says `THIS SIDE BACK` there |
+| 15 terminals | Front | The names are printed next to them |
+| 2 × SN74HCT245N | **Back** | The notch and pin 1 are at the end near the ESP32, as in the outline that is printed on this side |
+| Header for the screen (`UART`) | Back | The cable goes from here to the screen |
+
+The front is the side with the outlines of the 15 terminals. It faces the back of the case, where the cables come in. The chips are on the side that faces the screen:
+
+![The open case with the back of the board, the two chips and the cable to the screen. Above it is the Nextion without its cover](images/inside.jpg)
+
+### Steps
+
 1. Check that ESP32 board is working by uploading firmware onto it as described in [Install the firmware](firmware.md#install-it-the-first-time).
-1. Solder ESP32, 2x SN74HCT245N and optional curved 4-pin header onto the PCB. **Triple check the side and orientation of each piece before soldering.**
+1. Solder ESP32, 2x SN74HCT245N and optional curved 4-pin header onto the PCB. **Triple check the [side](#which-side-of-the-board) and orientation of each piece before soldering.**
 1. Insert USB extension into the COM port
 1. Separate all terminals into 2 pieces. Insert female terminals into the 3D-printed housing. Place the PCB on top and secure it with 4 M3 bolts. Secure the other end of the USB cable in the access hole with an M3 bolt.
 1. Solder 15 terminals to the PCB while everything is positioned in the case.

@@ -9,7 +9,10 @@ On the left, Z moves 40 mm (1.575") with the default settings:
 1. **It starts at `Start speed`** right away, 4 mm (0.157") per second.
 2. **It speeds up** with `Acceleration`. After 0.28 seconds and 5 mm (0.198") it has its full speed.
 3. **It moves at `Manual speed`**, 32 mm (1.260") per second.
-4. **It slows down** in time, and ends exactly at its goal.
+4. **It slows down** in time, with the same `Acceleration`.
+5. **It stops at once from `Start speed`**, exactly at its goal. It doesn't slow down smoothly to 0.
+
+**The steps up at the start and down at the end are real.** Below `Start speed` there is no ramp. A motor can start and stop at a low speed without losing steps, and `Start speed` is that speed. If the axis jerks or loses steps at the start or the end of a move, lower it.
 
 A short move never gets to the full speed. It speeds up for the first half and slows down for the second.
 

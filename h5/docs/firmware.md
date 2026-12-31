@@ -18,7 +18,7 @@ Do this before you solder the ESP32 onto the PCB:
 2. Open [Espressif esptool-js](https://espressif.github.io/esptool-js/) in Chrome, and connect.
 3. Upload `h5.ino.YYYYMMDD.merged.bin` at address `0x0`.
 
-<img width="576" height="342" alt="flash-bin" src="https://github.com/user-attachments/assets/a00a95b2-daf2-4631-ba0e-231ae8a523f7" />
+![esptool-js with the address 0x0 and the merged file](images/flash.jpg)
 
 ## Update it
 
@@ -30,7 +30,7 @@ Your settings stay. After an update from an old version, check the [speeds and t
 
 ## Upload the screen
 
-This is only for Nextion screens. For a panel with openHASP, see [its own page](../openhasp/README.md).
+This is only for Nextion screens. For a panel with openHASP, see [Choose a screen](screens.md#put-a-skin-on-the-panel).
 
 1. Stop the controller, and power it from the `POWER` terminal. USB isn't enough for the screen.
 2. Open the `Updates` tab of the [Web UI](web-ui.md). For a new controller, see [the first time](web-ui.md#the-first-time).

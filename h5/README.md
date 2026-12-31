@@ -2,11 +2,11 @@
 
 An electronic lead screw and CNC controller for metal lathes, with a touch screen. It moves the lead screw and the cross-slide with motors in time with the spindle, so there are no gears to change. It can cut threads, turn, face and part off by itself, and run G-code programs. [Watch the video](https://www.youtube.com/watch?v=dgiMwlfZPNg).
 
-![h5](https://github.com/user-attachments/assets/e8203990-e78e-4aa1-a0c6-807b83c74bca)
+![The controller on a lathe](docs/images/h5-photo.jpg)
 
 ## Start here
 
-1. [Build the controller](docs/build.md): parts, PCB, assembly and wiring.
+1. [Build the controller](docs/build.md): parts, PCB, assembly and wiring. You can also [choose another screen or skin](docs/screens.md).
 2. [Install the firmware](docs/firmware.md) and the layout of the screen.
 3. [Connect to the Web UI](docs/web-ui.md), and enter the settings of your lathe.
 4. [Learn the controls](docs/controls.md): the screen, the keyboard, the pitch, the stops and how to move the axes.
